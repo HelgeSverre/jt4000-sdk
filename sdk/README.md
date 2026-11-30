@@ -120,6 +120,7 @@ plays it. See the main README.
 | `groove` | A six-track groovebox: synthesized kick, snare and hat, an acid bass, a lead and an LPC voice track, with the 16 keys as 16 steps. Controls in `examples/groove/README.md`. |
 | `speak` | A talking typewriter: 267 words of LPC speech that can be said at any note, chained into a sentence and played back. Controls in `examples/speak/README.md`. |
 | `strum` | A 16-string physical-modeled strumplate and autoharp: six waveguide models (`HARP`, `STEEL`, `KOTO`, `CLAV`, `EBOW`, `BELL`), swipe-velocity strumming, auto-strum, vibrating string display, EEPROM save, and bidirectional MIDI chord strumming. Controls in `examples/strum/README.md`. |
+| `wavetable` | A four-voice polyphonic wavetable synth with 16 Virus TI and Virus C wavetables (16 frames × 56 harmonics each), phase warp, LFO/envelope morphing, arpeggiator, delay, reverb, EEPROM save, and three real-time 3D OLED views (`TERRAIN`, `ORBIT`, `SPECTRUM`). Controls in `examples/wavetable/README.md`. |
 
 ## Rules the bootloader imposes
 

@@ -62,6 +62,7 @@ from Music Tribe's update server the way SynthTribe does.
 | `choir` | A pad made from frozen speech, up to four voices |
 | `speak` | A talking typewriter: 267 words, spoken or sung at any note |
 | `strum` | A 16-string physical-modeled strumplate, autoharp and MIDI harp |
+| `wavetable` | A four-voice Virus wavetable synth with 3D OLED visualization |
 | `simon` | A memory game with melodies and a talking opponent |
 | `trance` | A supersaw with a trance gate and built-in riffs |
 | `soundbox` | An ambient sound box that plays itself |
