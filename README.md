@@ -61,6 +61,7 @@ from Music Tribe's update server the way SynthTribe does.
 | `drone` | An additive drone: the 16 keys are 16 partials |
 | `choir` | A pad made from frozen speech, up to four voices |
 | `speak` | A talking typewriter: 267 words, spoken or sung at any note |
+| `strum` | A 16-string physical-modeled strumplate, autoharp and MIDI harp |
 | `simon` | A memory game with melodies and a talking opponent |
 | `trance` | A supersaw with a trance gate and built-in riffs |
 | `soundbox` | An ambient sound box that plays itself |
