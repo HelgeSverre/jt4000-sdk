@@ -62,6 +62,11 @@ from Music Tribe's update server the way SynthTribe does.
 | `choir` | A pad made from frozen speech, up to four voices |
 | `speak` | A talking typewriter: 267 words, spoken or sung at any note |
 | `strum` | A 16-string physical-modeled strumplate, autoharp and MIDI harp |
+| `zapbox` | A 2000s psy/goa FX raygun: darkpsy FM, laser disperser and Bode spiral delay |
+| `rungler` | A pocket Benjolin chaos acid synth with an 8-bit shift register and Lissajous scope |
+| `override` | A Buffer Override, "I Wish" micro-loop freezer and Geometer glitch deck |
+| `bioswarm` | An alien forest and insect physical modeler: vocal tract, chitin swarm and noise wind |
+| `spore` | A genetic pocket Synplant: breed 16 mutant branches around a living spore |
 | `wavetable` | A four-voice Virus wavetable synth with 3D OLED visualization |
 | `simon` | A memory game with melodies and a talking opponent |
 | `trance` | A supersaw with a trance gate and built-in riffs |
