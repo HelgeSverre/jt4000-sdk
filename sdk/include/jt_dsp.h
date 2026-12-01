@@ -88,4 +88,19 @@ typedef struct {
 } jt_reverb_t;
 float jt_reverb_next(jt_reverb_t *r, float x);
 
+/* ---- gate: a VCA that opens on a trigger, holds, then closes ----
+ * For gated reverb: run it on the wet signal and trigger it on each hit. With threshold
+ * above 0 it also opens by itself while the key signal is louder than that. The shape is
+ * the level during hold: FLAT stays open, NONLIN sags, REVERSE swells. */
+enum { JT_GATE_FLAT, JT_GATE_NONLIN, JT_GATE_REVERSE, JT_GATE_SHAPES };
+typedef struct {
+    float hold, release, depth;            /* seconds, seconds (60 dB fall), 0..1 (1 = closes fully) */
+    float threshold;                       /* 0: opens on jt_gate_trigger only */
+    uint8_t shape;
+    float env, follow, timer, fall, step;  /* state: set by jt_gate_set and the calls below */
+} jt_gate_t;
+void jt_gate_set(jt_gate_t *g, float rate);          /* after changing hold or release */
+void jt_gate_trigger(jt_gate_t *g);                  /* open now (from the same side as _next) */
+float jt_gate_next(jt_gate_t *g, float key, float x); /* x through the gate; key opens it */
+
 #endif

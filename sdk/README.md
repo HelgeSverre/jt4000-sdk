@@ -78,6 +78,7 @@ Each block is one struct and one `next` function, works in float and uses no C l
 | `jt_tape_t` | a loop of recent audio in your own buffer: delays, and the source for grains |
 | `jt_grains_t` | four overlapping slices of the tape replayed at another pitch |
 | `jt_reverb_t` | four cross-fed delay lines, 5 KiB, tuned for a 16 kHz call rate |
+| `jt_gate_t` | a gate for gated reverb: opens on `jt_gate_trigger` or above a threshold, holds, closes; shapes `FLAT`, `NONLIN`, `REVERSE` |
 | `jt_exp2`, `jt_note_hz`, `jt_sin`, `jt_rand`, `jt_softclip`, `jt_sqrt` | maths helpers |
 
 The DAC feeds the analog filter, so digital effects sit before it: closing the cutoff knob also closes the reverb tail.
@@ -125,6 +126,7 @@ plays it. See the main README.
 | `override` | A pocket DestroyFX Buffer Override, "I Wish" pitch-quantized micro-loop freezer, Geometer waveform polygonizer, and Hilbert spiral glitch deck fed by six internal psy/goa grooves, with live FSU pads and a 16-step auto-glitch sequencer. Controls in `examples/override/README.md`. |
 | `bioswarm` | An alien forest and insect physical modeler: 5-segment Kelly-Lochbaum creature vocal tract + mass-spring glottis (`FAUNA`), impulse-clocked chitin swarm (`SYNSECT`), zero-oscillator triple-bandpass wind (`CHIMERA`), and `SWARM` ecosystem through a Bode shifter and canopy reverb. Controls in `examples/bioswarm/README.md`. |
 | `spore` | A genetic pocket Synplant driven by a 16-float FM/comb/disperser DNA genome: 16 keys audition 16 mutated branches radiating from a living pixel spore, `SELECT` grows/retracts tendrils, `OSC + key` plants the next generation, and `AMP` switches to 3-voice `PLAY` mode. Controls in `examples/spore/README.md`. |
+| `gatehouse` | A gated-reverb drum and stab box: eight synthesized drums and eight chord stabs, each with its own send into a long reverb whose tail a gate cuts off after every hit. Six controls (decay, damp, mix, hold, release, depth), three gate shapes, hold locked to tempo, four built-in beats, and a display that shows the tail, the gate and what it cut. Uses `jt_gate_t`. Controls in `examples/gatehouse/README.md`. |
 | `wavetable` | A four-voice polyphonic wavetable synth with 16 Virus TI and Virus C wavetables (16 frames × 56 harmonics each), phase warp, LFO/envelope morphing, arpeggiator, delay, reverb, EEPROM save, and three real-time 3D OLED views (`TERRAIN`, `ORBIT`, `SPECTRUM`). Controls in `examples/wavetable/README.md`. |
 
 ## Rules the bootloader imposes

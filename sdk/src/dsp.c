@@ -256,3 +256,28 @@ float jt_reverb_next(jt_reverb_t *r, float x) {
     }
     return (o[0] - o[1] + o[2] - o[3]) * 0.5f;
 }
+
+/* ---- gate ---- */
+void jt_gate_set(jt_gate_t *g, float rate) {
+    g->fall = jt_exp2(-10.0f / (g->release * rate + 1.0f));
+    g->step = 1.0f / (g->hold * rate + 1.0f);
+}
+
+void jt_gate_trigger(jt_gate_t *g) { g->timer = 1.0f; }
+
+float jt_gate_next(jt_gate_t *g, float key, float x) {
+    float a = key < 0.0f ? -key : key;
+    g->follow += (a - g->follow) * (a > g->follow ? 0.5f : 0.002f);
+    if (g->threshold > 0.0f && g->follow > g->threshold) g->timer = 1.0f;   /* hold counts from the fall below */
+    if (g->timer > 0.0f) {
+        float u = 1.0f - g->timer, target;                 /* 0..1 through the hold */
+        if (g->shape == JT_GATE_NONLIN) target = 1.0f - 0.7f * u;
+        else if (g->shape == JT_GATE_REVERSE) target = 0.15f + 0.85f * u * u;
+        else target = 1.0f;
+        g->timer -= g->step;
+        g->env += (target - g->env) * 0.3f;                /* about 0.2 ms at 16 kHz: no click */
+    } else {
+        g->env *= g->fall;
+    }
+    return x * (1.0f - g->depth * (1.0f - g->env));
+}

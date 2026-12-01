@@ -67,6 +67,7 @@ from Music Tribe's update server the way SynthTribe does.
 | `override` | A Buffer Override, "I Wish" micro-loop freezer and Geometer glitch deck |
 | `bioswarm` | An alien forest and insect physical modeler: vocal tract, chitin swarm and noise wind |
 | `spore` | A genetic pocket Synplant: breed 16 mutant branches around a living spore |
+| `gatehouse` | An 80s gated-reverb drum and chord-stab box: reverb tails cut off on every hit |
 | `wavetable` | A four-voice Virus wavetable synth with 3D OLED visualization |
 | `simon` | A memory game with melodies and a talking opponent |
 | `trance` | A supersaw with a trance gate and built-in riffs |
