@@ -1,6 +1,6 @@
 # JT-4000 Micro hardware
 
-Sources: the owner's teardown photos (`teardown-front.jpg`, `teardown-back.jpg`) and Gary Judge's teardown video "Cracking Open The Behringer JT-4000 Micro" (YouTube `vTID3qX17Ms`). Frames were taken from the 1080p stream with `yt-dlp` + `ffmpeg`. The photo blog linked from the video (3dims.co.uk) returned 403 and has an expired TLS certificate.
+Sources: front and back PCB photos from the web (`references/teardown-front.jpg`, `references/teardown-back.jpg`; most likely the full-resolution photos from the Reddit thread below), and Gary Judge's teardown video "Cracking Open The Behringer JT-4000 Micro" (YouTube `vTID3qX17Ms`). Frames were taken from the 1080p stream with `yt-dlp` + `ffmpeg`. The photo blog linked from the video (3dims.co.uk) returned 403 and has an expired TLS certificate.
 
 Board: `musictribe 0722-ABR`, `PCB303022REVD_01`.
 

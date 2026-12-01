@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" font-family="Helvetica, Arial, sans-serif">
+  <rect width="900" height="620" fill="#f6f5f1"/>
+  <text x="30" y="40" font-size="22" font-weight="bold" fill="#222">Saleae on the EEPROM (U4): listen only</text>
+  <text x="30" y="64" font-size="14" fill="#555">Board seen from the top, keyboard towards you. Synth switched OFF while connecting.</text>
+
+  <!-- board -->
+  <rect x="30" y="90" width="560" height="400" rx="8" fill="#2f7d4f"/>
+  <rect x="30" y="455" width="560" height="35" fill="#222"/>
+  <text x="310" y="478" font-size="13" fill="#ddd" text-anchor="middle">keyboard edge</text>
+
+  <!-- X4 -->
+  <rect x="60" y="360" width="200" height="44" fill="none" stroke="#e8f2ea" stroke-width="2"/>
+  <text x="62" y="350" font-size="14" fill="#e8f2ea">X4</text>
+  <rect x="72" y="370" width="22" height="22" fill="#d9a441"/>
+  <g fill="#d9a441"><circle cx="115" cy="381" r="11"/><circle cx="147" cy="381" r="11"/><circle cx="179" cy="381" r="11"/><circle cx="211" cy="381" r="11"/><circle cx="243" cy="381" r="11"/></g>
+  <text x="160" y="425" font-size="12" fill="#e8f2ea" text-anchor="middle">not used in this step</text>
+
+  <!-- U4 chip -->
+  <g>
+    <rect x="330" y="230" width="150" height="110" rx="4" fill="#1b1b1b"/>
+    <circle cx="346" cy="324" r="6" fill="#bbb"/>
+    <text x="405" y="292" font-size="20" fill="#888" text-anchor="middle">U4</text>
+    <!-- bottom legs 1-4 -->
+    <g fill="#cfcfcf">
+      <rect x="342" y="340" width="16" height="26"/><rect x="378" y="340" width="16" height="26"/>
+      <rect x="414" y="340" width="16" height="26"/><rect x="450" y="340" width="16" height="26"/>
+      <!-- top legs 8-5 -->
+      <rect x="342" y="204" width="16" height="26"/><rect x="378" y="204" width="16" height="26"/>
+    </g>
+    <rect x="414" y="204" width="16" height="26" fill="#a9703f" stroke="#fff" stroke-width="2"/>
+    <rect x="450" y="204" width="16" height="26" fill="#111" stroke="#fff" stroke-width="2"/>
+    <g font-size="13" fill="#e8f2ea" text-anchor="middle">
+      <text x="350" y="384">1</text><text x="386" y="384">2</text><text x="422" y="384">3</text><text x="458" y="384">4</text>
+      <text x="350" y="250">8</text><text x="386" y="250">7</text><text x="422" y="250" font-weight="bold" font-size="16">6</text><text x="458" y="250" font-weight="bold" font-size="16">5</text>
+    </g>
+    <text x="300" y="330" font-size="12" fill="#e8f2ea" text-anchor="end">dot = pin 1</text>
+    <line x1="304" y1="326" x2="338" y2="324" stroke="#e8f2ea" stroke-width="1.5"/>
+  </g>
+
+  <!-- USB socket -->
+  <rect x="60" y="100" width="110" height="46" rx="6" fill="#b9bcc0" stroke="#666"/>
+  <text x="115" y="128" font-size="13" fill="#222" text-anchor="middle">USB socket</text>
+
+  <!-- wires -->
+  <path d="M458 204 C 458 120, 640 150, 700 230" fill="none" stroke="#111" stroke-width="6"/>
+  <path d="M422 204 C 422 90, 660 200, 700 290" fill="none" stroke="#8b5a2b" stroke-width="6"/>
+  <path d="M170 123 C 400 60, 640 300, 700 350" fill="none" stroke="#8d8d8d" stroke-width="6" stroke-dasharray="10 6"/>
+
+  <!-- Saleae -->
+  <rect x="700" y="190" width="170" height="200" rx="10" fill="#c8102e"/>
+  <text x="785" y="180" font-size="16" font-weight="bold" fill="#222" text-anchor="middle">Saleae Logic 8</text>
+  <g font-size="14" fill="#fff">
+    <text x="716" y="235">CH 0  black</text>
+    <text x="716" y="295">CH 1  brown</text>
+    <text x="716" y="355">any GND lead</text>
+  </g>
+
+  <!-- legend -->
+  <g font-size="15" fill="#222">
+    <rect x="30" y="510" width="840" height="92" fill="#fff" stroke="#bbb"/>
+    <line x1="48" y1="534" x2="88" y2="534" stroke="#111" stroke-width="6"/><text x="100" y="539">CH 0 (black)  to  U4 pin 5 = data (SDA)</text>
+    <line x1="48" y1="560" x2="88" y2="560" stroke="#8b5a2b" stroke-width="6"/><text x="100" y="565">CH 1 (brown)  to  U4 pin 6 = clock (SCL)</text>
+    <line x1="48" y1="586" x2="88" y2="586" stroke="#8d8d8d" stroke-width="6" stroke-dasharray="10 6"/><text x="100" y="591">GND lead  to  metal shell of the USB socket</text>
+    <text x="480" y="539" font-size="13" fill="#555">Pins 5 and 6: side opposite the dot,</text>
+    <text x="480" y="557" font-size="13" fill="#555">the two legs furthest from the dot's end.</text>
+    <text x="480" y="585" font-size="13" fill="#555">Check the dot on your own chip first.</text>
+  </g>
+</svg>

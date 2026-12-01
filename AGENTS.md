@@ -128,14 +128,14 @@ Copy the input code from `examples/simon/main.c` (shortest) or `examples/groove/
   `F0 7D` with `jt_midi_send_sysex` every half second and read it with `mido` after
   `make flash`. The storage code was checked on the real EEPROM this way.
 - **Pictures**: `just shot <app>` with a `--script` that reaches a representative moment;
-  keep the result as `docs/shots/<app>.png`.
+  keep the result as `docs/assets/shots/<app>.png`.
 
 ## Finishing an example
 
 Done when: zero warnings for ARM and for `make host`; `just lint` clean; a comment at the
 top of `main.c` listing every control; `examples/<name>/README.md` with a controls table;
 a row in `sdk/README.md`, a line in the main README's quick start, a picture in
-`docs/shots/`; and the user has confirmed it on the synth. Commit when asked.
+`docs/assets/shots/`; and the user has confirmed it on the synth. Commit when asked.
 
 ## Look up hardware facts
 

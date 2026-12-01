@@ -1,12 +1,12 @@
 # JT-4000 Micro custom firmware SDK
 
-![The JT-4000 Micro running the example firmwares, with its 128 x 32 pixel display shown large: the demo, groove, acid, simon, choir and drone](docs/header.gif)
+![The JT-4000 Micro running the example firmwares, with its 128 x 32 pixel display shown large: the demo, groove, acid, simon, choir and drone](docs/assets/header.gif)
 
 A C SDK and a USB flasher for writing your own firmware for the Behringer JT-4000 Micro
 synthesizer, with a simulator and a desktop window for trying it without the synth. Firmware
 is flashed over the synth's own USB port in about three seconds.
 
-[![Video: the example firmwares being played](docs/video.jpg)](https://youtu.be/6p2UCR0Uu50)
+[![Video: the example firmwares being played](docs/assets/video.jpg)](https://youtu.be/6p2UCR0Uu50)
 
 This repository holds two things:
 
@@ -96,10 +96,10 @@ screenshot and R to record a video.
 
 | | |
 |---|---|
-| ![groove](docs/shots/groove.png) `groove` | ![acid](docs/shots/acid.png) `acid` |
-| ![drone](docs/shots/drone.png) `drone` | ![choir](docs/shots/choir.png) `choir` |
-| ![speak](docs/shots/speak.png) `speak` | ![soundbox](docs/shots/soundbox.png) `soundbox` |
-| ![simon](docs/shots/simon.png) `simon` | ![demo](docs/shots/demo.png) `demo` |
+| ![groove](docs/assets/shots/groove.png) `groove` | ![acid](docs/assets/shots/acid.png) `acid` |
+| ![drone](docs/assets/shots/drone.png) `drone` | ![choir](docs/assets/shots/choir.png) `choir` |
+| ![speak](docs/assets/shots/speak.png) `speak` | ![soundbox](docs/assets/shots/soundbox.png) `soundbox` |
+| ![simon](docs/assets/shots/simon.png) `simon` | ![demo](docs/assets/shots/demo.png) `demo` |
 
 The window runs the firmware's real code on simulated hardware: the analog filter is a digital
 approximation and there is no USB. `just sim <name>` runs the actual ARM binary, slowly and
@@ -177,7 +177,7 @@ firmware, with `uv run tools/sysex.py dump presets -o dumps/all-presets.syx`.
 |---|---|
 | `sdk/` | The SDK, its examples and its own README |
 | `tools/` | `fwfetch.py` (download stock firmware), `flash.py` (flasher), `fwpack.py` (packaging, encryption), `emu.py` (simulator), `sysex.py` (talk to stock firmware), `riff.py` (MIDI file to riff for `examples/trance`), `lpcwords.py` (word list to LPC speech), `panel.py` (the synth in a window) |
-| `docs/` | `HARDWARE.md` (pins, parts), `BOOTLOADER.md` (start-up rules, update protocol), `FIRMWARE.md` (image format, encryption), `SYSEX.md`, `FIRMWARE-MAP.md` (stock firmware internals, preset format, EEPROM layout, CC map), `VERSIONS.md`, `ROADMAP.md`, `PRIOR-WORK.md`, `shots/` (pictures from `panel.py`) |
+| `docs/` | `HARDWARE.md` (pins, parts), `BOOTLOADER.md` (start-up rules, update protocol), `FIRMWARE.md` (image format, encryption), `SYSEX.md`, `FIRMWARE-MAP.md` (stock firmware internals, preset format, EEPROM layout, CC map), `VERSIONS.md`, `ROADMAP.md`, `PRIOR-WORK.md`, `ideas/` (firmware concepts), `assets/` (header, video poster, `shots/` pictures from `panel.py`) |
 | `firmware/` | Empty until you run `tools/fwfetch.py` (`--all --decrypt` for every version, decrypted, as the Ghidra scripts expect) |
 | `ghidra/` | Scripts and named symbols for reading the stock firmware |
 | `AGENTS.md` | Working rules for AI coding agents |

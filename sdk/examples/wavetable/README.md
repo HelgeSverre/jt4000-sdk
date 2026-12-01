@@ -2,7 +2,7 @@
 
 A four-voice polyphonic wavetable synthesizer with 16 Virus TI and Virus C wavetables (16 frames × 56 harmonics each) and a real-time 3D visualization on the OLED display.
 
-![Wavetable running on the JT-4000 Micro](../../../docs/shots/wavetable.png)
+![Wavetable running on the JT-4000 Micro](../../../docs/assets/shots/wavetable.png)
 
 ## Sound engine
 

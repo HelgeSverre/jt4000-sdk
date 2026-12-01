@@ -22,7 +22,9 @@ docs/manuals/*.txt
 captures/*.sal
 captures/*.log
 
-# Third-party photos, device backups, early probe files
-docs/images/
+# Demo video (large; the README links the YouTube copy)
+docs/assets/demo.mp4
+
+# Device backups, early probe files
 dumps/
 probes/
