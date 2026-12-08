@@ -86,7 +86,8 @@ uint8_t jt_keys_raw(uint8_t out[6]) {
 void jt_leds(uint8_t mask) { leds = mask; }
 void jt_leds_raw(uint8_t row4, uint8_t row6) { (void)row6; leds = row4; }
 
-/* The EEPROM: the bytes the SDK's store uses, blank at every start. */
+/* The EEPROM: blank at the first start. The window's power switch carries it across a
+ * power cycle with jt_host_eeprom, as the chip keeps it. */
 static uint8_t eeprom[0x8000];
 static int eeprom_at = -1;
 static bool eeprom_blank = true;
@@ -176,6 +177,14 @@ void jt_host_midi(int status, int d1, int d2) {
     ev[2] = (uint8_t)d1;
     ev[3] = (uint8_t)d2;
     midi_w++;
+}
+
+/* The EEPROM's 32 KiB in (load) or out: each power-on loads a fresh copy of this library,
+ * so the window hands the bytes from one to the next. */
+void jt_host_eeprom(uint8_t *bytes, int load) {
+    if (eeprom_blank) { memset(eeprom, 0xFF, sizeof eeprom); eeprom_blank = false; }
+    if (load) memcpy(eeprom, bytes, sizeof eeprom);
+    else memcpy(bytes, eeprom, sizeof eeprom);
 }
 
 /* The display as one byte per pixel (0 or 1), 128 x 32. Returns how often it has been redrawn. */

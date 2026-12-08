@@ -13,7 +13,8 @@ Mouse: click a button or key, drag a knob up and down or scroll over it. Click S
 press it, drag or scroll to turn it.
 Keyboard: 1-6 buttons, space SELECT, left/right turn SELECT, z x c v b n m , . / and
 d f h j k ; the touch keys, P screenshot, R start/stop a video, Esc quit.
-The power switch (click it, or O) turns the synth off, and on again from the start.
+The power switch (click it, or O) turns the synth off, and on again from the start; the
+EEPROM keeps what the firmware saved, as on the synth.
 Two hands: shift + click (or right-click), or shift + a key, leaves that control held down
 until you do it again; 0 lets go of everything. So "hold AMP and turn SELECT" is shift+4,
 then scroll over SELECT. A plain key also works as a hold while the mouse does the rest.
@@ -94,19 +95,49 @@ def build(app: str) -> Path:
     return lib
 
 
-def boot(lib: Path) -> ctypes.CDLL:
+EEPROM_BYTES = 0x8000
+
+
+def boot(lib: Path, eeprom: ctypes.Array | None = None) -> ctypes.CDLL:
     """Load the firmware and start it, from the beginning.
 
     Each boot loads its own copy of the library: that is what gives the firmware fresh
-    memory, as a power cycle does. (The copy before it is left behind, asleep.)"""
+    memory, as a power cycle does. (The copy before it is left behind, asleep.) `eeprom`,
+    from eeprom_of() on the copy before, is what the EEPROM holds at power-on."""
     copy = Path(tempfile.mkdtemp(prefix="jt4000-")) / lib.name
     shutil.copy(lib, copy)
     dll = ctypes.CDLL(str(copy))
     dll.jt_host_audio.argtypes = [ctypes.c_void_p, ctypes.c_int]
     dll.jt_host_display.argtypes = [ctypes.c_void_p]
     dll.jt_host_display.restype = ctypes.c_uint
+    dll.jt_host_eeprom.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    if eeprom is not None:
+        dll.jt_host_eeprom(eeprom, 1)
     dll.jt_host_start()
     return dll
+
+
+def eeprom_of(dll: ctypes.CDLL) -> ctypes.Array:
+    """The EEPROM's bytes, to hand to the next boot."""
+    buf = (ctypes.c_uint8 * EEPROM_BYTES)()
+    dll.jt_host_eeprom(buf, 0)
+    return buf
+
+
+def midi_messages(data: bytes) -> list[tuple[int, int, int]]:
+    """Hex bytes from a `midi=` action, as (status, data 1, data 2) for jt_host_midi."""
+    out, i = [], 0
+    while i < len(data):
+        status = data[i]
+        if status >= 0xF8 or status in (0xF6, 0xFA, 0xFB, 0xFC):
+            out.append((status, 0, 0))
+            i += 1
+            continue
+        n = 1 if (status & 0xE0) == 0xC0 or status in (0xF1, 0xF3) else 2
+        args = list(data[i + 1 : i + 1 + n]) + [0, 0]
+        out.append((status, args[0], args[1]))
+        i += 1 + n
+    return out
 
 
 class Synth:
@@ -119,6 +150,7 @@ class Synth:
         self.dll: ctypes.CDLL | None = (
             None  # the running firmware; None while switched off
         )
+        self.eeprom: ctypes.Array | None = None  # kept while off, as the chip does
         self.strict = True
         self.down: set[str] = set()  # buttons held (osc..settings, select)
         self.touch: set[int] = set()  # touch keys held
@@ -205,11 +237,12 @@ class Synth:
         """The power switch. Off: dark and silent. On: the firmware starts from the top."""
         on = self.dll is None if on is None else on
         if on and self.dll is None:
-            dll = boot(self.lib)
+            dll = boot(self.lib, self.eeprom)
             dll.jt_host_strict(int(self.strict))
             self.dll = dll
             self.push()
-        elif not on:
+        elif not on and self.dll is not None:
+            self.eeprom = eeprom_of(self.dll)
             self.dll = None
 
     def push(self) -> None:
@@ -240,6 +273,10 @@ class Synth:
             (self.down.add if action.startswith("+") else self.down.discard)(name)
         elif action in ("power", "off", "on"):
             self.power(None if action == "power" else action == "on")
+        elif action.startswith("midi="):
+            for status, d1, d2 in midi_messages(bytes.fromhex(action[5:])):
+                if self.dll is not None:
+                    self.dll.jt_host_midi(status, d1, d2)
         else:
             sys.exit(f"error: --script: unknown action '{action}'")
         self.push()
@@ -809,7 +846,7 @@ def main() -> None:
     p.add_argument(
         "--script",
         default="",
-        help="timed inputs for --ms, as in tools/emu.py: '500 tap=lfo; 700 enc+16; 900 key=3; 1000 shot'; also off, on, power",
+        help="timed inputs for --ms, as in tools/emu.py: '500 tap=lfo; 700 enc+16; 900 key=3; 1000 shot; 1200 midi=903c64'; also off, on, power (the EEPROM keeps what was saved)",
     )
     p.add_argument(
         "--video",

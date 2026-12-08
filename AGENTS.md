@@ -161,7 +161,9 @@ wait on the ADC left the synth dark and unresponsive.
   `sdk/host/host.c` in place of the drivers) and shows it in a window with sound, or
   renders a picture or video: `--ms 5000 --script "..." --video out.mp4`. Use it to hear a
   change quickly and to make pictures for a README. Its analog filter is an approximation,
-  it has no USB, and code that only breaks on ARM will not break there.
+  it has no USB, and code that only breaks on ARM will not break there. `midi=903c64` in
+  its `--script` (or `jt_host_midi`) delivers MIDI as USB would, and its power switch
+  (`off`, `on`) keeps the EEPROM, so saving can be tested across a power cycle.
 
 Both take the same `--script`. Firmware must build for both: no ARM assembly in an
 example (use `jt_sqrt`, `jt_irq_off`, `jt_irq_on`), and a main loop that calls
