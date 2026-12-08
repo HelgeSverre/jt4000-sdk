@@ -16,10 +16,31 @@
  *                      turn SELECT: right changes that part of the line at random, left undoes it
  *                      hold SELECT for a second: clear that part
  *   hold OSC and       touch a key: one of 16 bass sounds
+ *   hold AMP and       touch a key: transpose the line; the C key plays it as written
+ *   hold SETTINGS and  touch a key: the MIDI channel, 1 to 16; the same key again: every channel
  *   SELECT             tap: play / stop.   Turn: tempo.
  *   hold SELECT and    touch a key: go to that pattern at the end of the bar
  *                      turn: swing
  *                      press FILTER: analog filter / digital filter.  ARP, SETTINGS: mute kick, hat
+ *                      press OSC: copy this pattern.  Hold LFO for a second: paste it over this
+ *                      one, or over the pattern just chosen
+ *                      hold AMP for a second: save every pattern and setting
+ *   switch on holding SELECT alone, keep holding for 2 s: factory patterns and settings, saved
+ *
+ * Each pattern has its own bass sound: the knobs, CCs and OSC + key change the sound of the
+ * pattern playing, and going to another pattern brings its sound with it.
+ *
+ * MIDI in, over USB and the JT-4000M's socket:
+ *   clock   while it arrives acid follows it: start, stop, continue, song position, a step
+ *           every 6 ticks. SELECT tap then makes acid quiet, and brings it back at the
+ *           master's place in the bar. Under a clock that sends no start, SELECT tap starts
+ *           acid at the next tick, and stops it. Half a second without a tick stops acid and
+ *           gives the tempo back to SELECT.
+ *   start, stop, continue with no clock: play and stop at acid's own tempo
+ *   notes   on the MIDI channel: transpose the line and stay transposed; middle C (60) plays
+ *           it as written
+ *   CC      on the MIDI channel: 74 cutoff, 71 resonance, 47 env mod, 86 decay, 16 accent,
+ *           5 slide time. A knob whose setting a CC moved waits until it is moved again.
  *
  * Two filters: a digital four-pole ladder with the envelope applied sample by sample, or
  * the synth's own analog filter, driven by the same envelope (everything passes through
@@ -85,32 +106,59 @@ static const char *const KNOB_NAMES[LAYERS][2] = {{"TUNE", "WAVE"}, {"ENV MOD", 
 
 #define SOUNDS 16
 static const uint8_t SOUND[SOUNDS][SOUND_PARAMS] = {
-    /* tune wave cutoff reso envmod decay accent slide drive echo */
+    /* tune wave cutoff reso envmod decay accent slide drive echo
+     * tune: 128 as written, 0 an octave down, 255 an octave up, 10.6 a semitone (see tuning) */
     {128, 0, 70, 190, 150, 90, 180, 110, 90, 60},           /* 1  the classic: saw, squelchy */
     {128, 255, 60, 200, 160, 70, 190, 110, 100, 60},        /* 2  square, hollow */
     {128, 0, 40, 235, 200, 140, 220, 140, 60, 90},          /* 3  screaming resonance */
     {128, 0, 110, 120, 90, 50, 120, 90, 230, 30},           /* 4  distorted and open */
     {128, 255, 30, 170, 230, 30, 200, 110, 150, 80},        /* 5  short square blips */
     {128, 0, 20, 220, 120, 220, 255, 200, 40, 120},         /* 6  long slow sweeps */
-    {68, 0, 90, 150, 130, 100, 160, 110, 180, 40},          /* 7  an octave down, heavy */
-    {188, 255, 80, 210, 170, 60, 200, 70, 70, 150},         /* 8  an octave up, echoing */
+    {0, 0, 90, 150, 130, 100, 160, 110, 180, 40},           /* 7  an octave down, heavy */
+    {255, 255, 80, 210, 170, 60, 200, 70, 70, 150},         /* 8  an octave up, echoing */
     {128, 0, 150, 60, 60, 80, 100, 110, 20, 40},            /* 9  mellow, barely filtered */
     {128, 0, 55, 250, 255, 45, 255, 110, 130, 70},          /* 10 everything turned up */
     {128, 255, 100, 100, 110, 170, 140, 240, 200, 50},      /* 11 rubbery slides */
     {128, 0, 30, 140, 255, 15, 180, 60, 255, 20},           /* 12 hard plucks, fuzz */
     {128, 0, 80, 230, 60, 255, 120, 150, 0, 180},           /* 13 whistling, clean, wet */
-    {98, 255, 45, 180, 190, 110, 230, 130, 160, 70},        /* 14 low square growl */
+    {96, 255, 45, 180, 190, 110, 230, 130, 160, 70},        /* 14 square growl, three semitones down */
     {128, 0, 200, 180, 40, 100, 255, 110, 110, 60},         /* 15 bright, accents bite */
     {128, 255, 10, 255, 140, 255, 150, 255, 30, 200},       /* 16 the filter sings by itself */
 };
+
+/* Each pattern's bass sound: the ten settings, 0..255, and the sound it started from, shown
+ * while OSC is held. P holds the playing pattern's, as floats. */
+typedef struct { uint8_t v[SOUND_PARAMS], number; } sound_t;
+static sound_t psound[PATTERNS];
+
+static void choose_sound(int p, int n) {
+    for (int i = 0; i < SOUND_PARAMS; i++) psound[p].v[i] = SOUND[n][i];
+    psound[p].number = (uint8_t)n;
+}
 
 /* ---- sound: everything from here to "editing" runs in the audio interrupt ---- */
 static volatile uint32_t audio_blocks;
 static volatile uint8_t fired;              /* bit 0 bass, 1 accent, 4 kick, 5 hat: for the lights */
 static volatile uint8_t mute;               /* bit 4 kick, bit 5 hat */
 static volatile bool playing = true, analog;
-static volatile int pattern, queued = -1;
-static volatile float step_samples = 3809.0f, swing;
+static volatile bool ext, ext_run;          /* MIDI clock: ticks are arriving; the sequencer runs on them */
+static volatile bool ext_sync, ext_mute;    /* the master gave the place in the bar; SELECT made acid quiet */
+static volatile int pattern, queued = -1, transpose;
+static volatile uint8_t channel;            /* MIDI channel for notes and CCs, 1..16; 0 = every channel */
+static volatile float step_samples = 3809.0f, tempo_samples = 3809.0f, swing;   /* step_samples follows the clock */
+static volatile uint32_t cc_moved;          /* bit per setting a CC changed, for the main loop's knobs */
+#define BIG 1e9f                            /* seq.left while no step is due: under MIDI clock a tick decides */
+
+static void use_sound(int p) {
+    for (int i = 0; i < SOUND_PARAMS; i++) P[i] = (float)psound[p].v[i] * (1.0f / 255.0f);
+}
+
+/* Change a setting; one of the bass sound's is kept in the playing pattern's sound too.
+ * Called by the main loop with interrupts off, and by render. */
+static void set_param(int i, float v) {
+    P[i] = v;
+    if (i < SOUND_PARAMS) psound[pattern].v[i] = (uint8_t)(v * 255.0f + 0.5f);
+}
 
 static struct {
     jt_osc_t osc;
@@ -127,17 +175,29 @@ static jt_tape_t tape;
 
 static float fall(float seconds) { return jt_exp2(-10.0f / (seconds * SR)); }  /* per-sample factor: 60 dB in that time */
 
+/* The bass tuning in semitones, -12..12. Within 6 cents of a semitone it is that semitone: a
+ * sound's tune byte moves in steps of 9 cents and cannot say "as written" exactly, which left
+ * every sound 5 cents sharp and three of them between two notes. */
+static float tuning(void) {
+    float st = (P[TUNE] - 0.5f) * 24.0f;
+    int n = (int)(st + (st < 0.0f ? -0.5f : 0.5f));
+    float off = st - (float)n;
+    return off > -0.06f && off < 0.06f ? (float)n : st;
+}
+
 static void next_step(void) {
     static const float LEVEL[4] = {0.0f, 0.45f, 0.8f, 1.0f};
     seq.step = (seq.step + 1) & (STEPS - 1);
-    if (seq.step == 0 && queued >= 0) { pattern = queued; queued = -1; }
+    if (seq.step == 0 && queued >= 0) { pattern = queued; queued = -1; use_sound(pattern); }
     float len = step_samples * (seq.step & 1 ? 1.0f - swing : 1.0f + swing);
-    seq.left += len;
+    if (ext) seq.left = BIG;                /* under MIDI clock the next step waits for its tick */
+    else seq.left += len;
+    if (ext && ext_mute) return;            /* quiet under the clock: the place is kept, nothing sounds */
     const step_t *st = &pat[pattern][seq.step];
 
     if (st->flags & GATE) {
-        int note = 36 + st->note + (st->octave & UP ? 12 : 0) - (st->octave & DOWN ? 12 : 0);
-        bass.goal = jt_note_hz((float)note + (P[TUNE] - 0.5f) * 24.0f);
+        int note = 36 + transpose + st->note + (st->octave & UP ? 12 : 0) - (st->octave & DOWN ? 12 : 0);
+        bass.goal = jt_note_hz((float)note + tuning());
         bass.accent = st->flags & ACCENT;
         bass.level = bass.accent ? 1.0f : 0.62f;
         if (!bass.tied) {                                   /* a new attack: the envelope starts again */
@@ -165,6 +225,118 @@ static void next_step(void) {
     }
 }
 
+/* ---- MIDI in. Read here in render, every 2 ms, so the clock keeps its time while the main
+ * loop is busy (a save stops it for up to a second). render is the only caller of
+ * jt_midi_get: its queue has one reader. ---- */
+#define TICKS 25                            /* tick times kept: 24 intervals, one beat */
+#define CLOCK_GONE 16000                    /* 0.5 s without a tick: the clock has stopped */
+#define START_WAIT 3200                     /* 0.1 s: a start with no tick by then came with no clock */
+#define START_KEEP 64000                    /* 2 s: a clock that begins this long after a start is that start's */
+static struct {
+    uint32_t at[TICKS], last, start_at;
+    int n, w, count;
+    uint8_t start;                          /* FA or FB that came with no clock, and no stop since; 0 = none */
+    bool start_new;                         /* ... and render has not acted on it yet */
+} clk;
+static const uint8_t CC[][2] = {{74, CUTOFF}, {71, RESO}, {47, ENVMOD}, {86, DECAY}, {16, ACCENT_AMT}, {5, SLIDE_TIME}};
+
+static void quiet(void) {
+    bass.gate = 0;
+    bass.tied = false;
+}
+static void silence(void) {
+    quiet();
+    seq.left = BIG;
+}
+
+/* The clock has arrived. Acid stops and waits for a start, unless the start came just before. */
+static void follow(uint32_t now) {
+    ext = true;
+    ext_run = ext_sync = ext_mute = false;
+    playing = false;
+    silence();
+    clk.n = clk.count = 0;
+    if (clk.start && now - clk.start_at < START_KEEP) {
+        ext_run = ext_sync = true;
+        if (clk.start == 0xFA) seq.step = -1;
+    }
+    clk.start = 0;
+    clk.start_new = false;
+}
+
+/* One tick, 24 a beat: a 16th-note step every 6. The step length is measured over the last
+ * beat of ticks; the gate lengths, slides, echo and the tempo on the display come from it. */
+static void tick(uint32_t now) {
+    clk.last = now;
+    clk.at[clk.w] = now;
+    clk.w = (clk.w + 1) % TICKS;
+    if (clk.n < TICKS) clk.n++;
+    if (clk.n >= 2) {
+        float s = (float)(now - clk.at[(clk.w + TICKS - clk.n) % TICKS]) * 6.0f / (float)(clk.n - 1);
+        s = s < 1600.0f ? 1600.0f : s > 16000.0f ? 16000.0f : s;                 /* 300 to 30 BPM */
+        /* A tick's time is that of the 2 ms block that read it, and a computer's clock wanders
+         * by more: once a beat of ticks is in, the measure is smoothed as well. */
+        step_samples = clk.n < TICKS ? s : step_samples + (s - step_samples) * 0.1f;
+    }
+    if (!ext_run) return;
+    if (clk.count == 0) {
+        if (seq.left < BIG * 0.5f) next_step();             /* a swung step still waiting: play it first */
+        /* Swing delays the odd steps by part of a step: ticks fall only on sixths of it. */
+        seq.left = (seq.step + 1) & 1 ? swing * step_samples : 0.0f;
+    }
+    clk.count = (clk.count + 1) % 6;
+}
+
+static void midi_in(const uint8_t ev[4], uint32_t now) {
+    int kind = ev[0] & 0x0F, s = ev[1], d1 = ev[2], d2 = ev[3];
+    if (kind >= 4 && kind <= 7) return;                     /* pieces of SysEx */
+    switch (s) {
+    case 0xF8:
+        if (!ext) follow(now);
+        tick(now);
+        return;
+    case 0xFA:                                              /* start: the first step, at the next tick */
+    case 0xFB:                                              /* continue: from where it stopped */
+        if (!ext) {                                         /* no clock yet: render waits START_WAIT for one */
+            clk.start = (uint8_t)s;
+            clk.start_at = now;
+            clk.start_new = true;
+            return;
+        }
+        clk.last = now;
+        if (s == 0xFA) { seq.step = -1; clk.count = 0; seq.left = BIG; }
+        ext_run = ext_sync = true;
+        ext_mute = false;
+        return;
+    case 0xFC:
+        clk.start = 0;
+        clk.start_new = false;
+        if (ext) ext_run = false;
+        else playing = false;
+        silence();
+        return;
+    case 0xF2:                                              /* song position in 16ths: the next tick plays it */
+        if (ext) {
+            seq.step = ((d1 | d2 << 7) + STEPS - 1) & (STEPS - 1);
+            clk.count = 0;
+            seq.left = BIG;
+            ext_sync = true;
+        }
+        return;
+    }
+    if (s >= 0xF0 || (channel && (s & 0x0F) != channel - 1)) return;
+    if ((s & 0xF0) == 0x90 && d2) {                         /* the 303's transpose: it stays after note off */
+        int t = d1 - 60;
+        transpose = t < -24 ? -24 : t > 24 ? 24 : t;
+    } else if ((s & 0xF0) == 0xB0) {
+        for (unsigned i = 0; i < sizeof CC / sizeof CC[0]; i++)
+            if (CC[i][0] == d1) {
+                set_param(CC[i][1], (float)d2 * (1.0f / 127.0f));
+                cc_moved |= 1u << CC[i][1];
+            }
+    }
+}
+
 /* tan(x) for 0..1.1: the filter's frequency warping */
 static float tangent(float x) {
     float x2 = x * x;
@@ -174,15 +346,37 @@ static float tangent(float x) {
 static void render(int16_t *out, int n) {
     static float wet_now, wet_prev, half_send;
     static int alt;
+    static uint32_t now;                    /* samples since power-on */
     audio_blocks++;
+
+    uint8_t ev[4];
+    while (jt_midi_get(ev)) midi_in(ev, now);
+    if (ext && now - clk.last > CLOCK_GONE) {                /* the clock stopped: so does acid */
+        ext = ext_run = ext_sync = ext_mute = playing = false;
+        silence();
+    }
+    if (!ext && clk.start_new && now - clk.start_at >= START_WAIT) {     /* a start and no clock: acid's own tempo */
+        clk.start_new = false;
+        if (clk.start == 0xFA) seq.step = -1;
+        if (clk.start == 0xFA || !playing) seq.left = 0.0f;
+        playing = true;
+    }
+    if (!ext) step_samples = tempo_samples;
+    bool run = ext ? ext_run : playing;
+    now += (uint32_t)n;
 
     bass.osc.wave = P[WAVE] < 0.5f ? JT_WAVE_SAW : JT_WAVE_SQUARE;
     float glide = 1.0f - fall(0.03f + 0.25f * P[SLIDE_TIME]);
     float reso = P[RESO], k = 4.1f * reso;                  /* the ladder whistles by itself near 4 */
     float drive = 1.0f + 7.0f * P[DRIVE] * P[DRIVE], send = P[ECHO];
     float kick_hz = 34.0f + 50.0f * P[KICK_TUNE], hat_tone = P[HAT_TONE];
-    float echo = step_samples * 1.5f;
-    if (echo > (float)(TAPE - 2)) echo = step_samples;
+    /* The echo's length moves only when the tempo has moved by 2 %: under MIDI clock the
+     * measured step wanders by a few samples, and every move of the delay is a click. */
+    static float echo_step;
+    float drift = step_samples - echo_step;
+    if (!ext || drift > 0.02f * echo_step || drift < -0.02f * echo_step) echo_step = step_samples;
+    float echo = echo_step * 1.5f;
+    if (echo > (float)(TAPE - 2)) echo = echo_step;
     if (echo > (float)(TAPE - 2)) echo = (float)(TAPE - 2);
 
     /* the envelope opens the filter; an accent opens it further, and more with each one in a row */
@@ -200,7 +394,7 @@ static void render(int16_t *out, int n) {
     float g_step = (bass.g_goal - bass.g) / (float)n;
 
     for (int i = 0; i < n; i++) {
-        if (playing) {
+        if (run) {
             seq.left -= 1.0f;
             if (seq.left <= 0.0f) next_step();
         }
@@ -324,9 +518,181 @@ static void clear(int layer) {
         }
 }
 
+/* ---- copy, paste, save ---- */
+static int bpm = 126;
+static step_t clip[STEPS];
+static sound_t clip_sound;
+static int clip_from = -1;                  /* the pattern copied, or -1 */
+
+static void bytes_copy(void *to, const void *from, int n) {
+    uint8_t *d = to;
+    const uint8_t *s = from;
+    while (n-- > 0) *d++ = *s++;
+}
+static bool bytes_same(const void *a, const void *b, int n) {
+    const uint8_t *x = a, *y = b;
+    while (n-- > 0)
+        if (*x++ != *y++) return false;
+    return true;
+}
+
+static void copy_pattern(void) {
+    bytes_copy(clip, pat[pattern], sizeof clip);
+    bytes_copy(&clip_sound, &psound[pattern], sizeof clip_sound);
+    clip_from = pattern;
+}
+
+/* Over the pattern just chosen if it has not begun yet (it begins at the end of the bar),
+ * else over the playing one: steps and sound. Returns which. */
+static int paste_pattern(void) {
+    jt_irq_off();
+    int to = queued >= 0 ? queued : pattern;
+    bytes_copy(pat[to], clip, sizeof clip);
+    bytes_copy(&psound[to], &clip_sound, sizeof clip_sound);
+    if (to == pattern) use_sound(pattern);
+    jt_irq_on();
+    int n = 0;                              /* its undo steps no longer apply */
+    for (int i = 0; i < undo_n; i++)
+        if (undo[i].pattern != to) undo[n++] = undo[i];
+    undo_n = n;
+    return to;
+}
+
+/* Patterns 1 to 8 filled in, 9 to 16 empty, every pattern on sound 1, settings as at first. */
+static void reset_all(void) {
+    for (int p = 0; p < PATTERNS; p++) {
+        for (int s = 0; s < STEPS; s++) pat[p][s] = (step_t){0, 0, 0, 0, 0};
+        choose_sound(p, 0);
+    }
+    factory();
+    bpm = 126;
+    tempo_samples = SR * 15.0f / (float)bpm;
+    swing = 0.0f;
+    mute = 0;
+    analog = false;
+    channel = 0;
+    transpose = 0;
+    pattern = 0;
+    queued = -1;
+    P[KICK_TUNE] = 0.4f;
+    P[KICK_LEN] = 0.4f;
+    P[HAT_TONE] = 0.5f;
+    P[HAT_LEN] = 0.4f;
+    use_sound(0);
+    undo_n = 0;
+}
+
+/* One record a pattern, each in its own 64-byte page of the EEPROM: saving one edited pattern
+ * rewrites one page, about 50 ms. A step packs into 13 bits: note 4, gate/accent/slide 3,
+ * octave 2, kick 2, hat 2. 0x2000 is clear of the other examples' records. */
+#define STORE_AT 0x2000
+#define SETTINGS_AT (STORE_AT + PATTERNS * 64)
+#define SETTINGS_TAG JT_TAG('A', 'C', 'S', '1')
+/* `spare` is zero, and is room for later settings: a record of another size does not load, so
+ * a field added without it would replace every saved pattern by the factory one. */
+typedef struct { uint8_t steps[STEPS][2]; sound_t sound; uint8_t spare[5]; } pattern_rec_t;       /* 48 bytes */
+typedef struct { uint8_t bpm, swing, mute, analog, pattern, drums[4], channel, spare[6]; } settings_rec_t;
+/* What the next power-on would bring back: the EEPROM's records, and the factory pattern or
+ * setting where it has none. A save writes what differs; UNSAVED shows while a pattern does. */
+static pattern_rec_t kept[PATTERNS];
+static settings_rec_t kept_settings;
+
+static uint32_t pattern_tag(int p) { return JT_TAG('A', 'C', 'P', 'A' + p); }
+
+static void make_record(int p, pattern_rec_t *r) {
+    jt_irq_off();                           /* a CC from render might change the sound meanwhile */
+    for (int s = 0; s < STEPS; s++) {
+        const step_t *st = &pat[p][s];
+        unsigned v = st->note | (unsigned)(st->flags >> 4) << 4 | (unsigned)st->octave << 7 |
+                     (unsigned)st->kick << 9 | (unsigned)st->hat << 11;
+        r->steps[s][0] = (uint8_t)v;
+        r->steps[s][1] = (uint8_t)(v >> 8);
+    }
+    bytes_copy(&r->sound, &psound[p], sizeof r->sound);
+    jt_irq_on();
+    for (unsigned i = 0; i < sizeof r->spare; i++) r->spare[i] = 0;
+}
+
+static void make_settings(settings_rec_t *r) {
+    r->bpm = (uint8_t)bpm;
+    r->swing = (uint8_t)(swing * 40.0f + 0.5f);             /* steps of 0.025 */
+    r->mute = mute;
+    r->analog = analog;
+    r->pattern = (uint8_t)(queued >= 0 ? queued : pattern);
+    for (int i = 0; i < 4; i++) r->drums[i] = (uint8_t)(P[KICK_TUNE + i] * 255.0f + 0.5f);
+    r->channel = channel;
+    for (unsigned i = 0; i < sizeof r->spare; i++) r->spare[i] = 0;
+}
+
+/* At power-on, before the sound starts. A pattern or the settings with no intact record
+ * keep what reset_all gave them. */
+static void load_all(void) {
+    pattern_rec_t r;
+    settings_rec_t c;
+    for (int p = 0; p < PATTERNS; p++) {
+        if (jt_store_load((uint16_t)(STORE_AT + 64 * p), pattern_tag(p), &r, sizeof r)) {
+            for (int s = 0; s < STEPS; s++) {
+                unsigned v = r.steps[s][0] | (unsigned)r.steps[s][1] << 8;
+                step_t *st = &pat[p][s];
+                st->note = (uint8_t)((v & 15) > 12 ? 12 : v & 15);
+                st->flags = (uint8_t)((v >> 4 & 7) << 4);
+                st->octave = (uint8_t)((v >> 7 & 3) == 3 ? 0 : v >> 7 & 3);
+                st->kick = (uint8_t)(v >> 9 & 3);
+                st->hat = (uint8_t)(v >> 11 & 3);
+            }
+            bytes_copy(&psound[p], &r.sound, sizeof r.sound);
+            if (psound[p].number >= SOUNDS) psound[p].number = 0;
+        }
+        make_record(p, &kept[p]);
+    }
+    if (jt_store_load(SETTINGS_AT, SETTINGS_TAG, &c, sizeof c)) {
+        bpm = c.bpm < 60 ? 60 : c.bpm > 200 ? 200 : c.bpm;
+        tempo_samples = SR * 15.0f / (float)bpm;
+        swing = (float)(c.swing > 16 ? 16 : c.swing) * 0.025f;
+        mute = c.mute & 48;
+        analog = c.analog & 1;
+        pattern = c.pattern & (PATTERNS - 1);
+        for (int i = 0; i < 4; i++) P[KICK_TUNE + i] = (float)c.drums[i] * (1.0f / 255.0f);
+        channel = c.channel > 16 ? 0 : c.channel;
+    }
+    make_settings(&kept_settings);
+    use_sound(pattern);
+}
+
+/* Write every pattern and the settings that differ from what a power-on would bring back.
+ * The main loop stops meanwhile (about 0.1 s a pattern); the sound and MIDI clock carry on. */
+static bool save_all(void) {
+    pattern_rec_t r;
+    settings_rec_t c;
+    bool ok = true;
+    for (int p = 0; p < PATTERNS; p++) {
+        make_record(p, &r);
+        if (bytes_same(&r, &kept[p], sizeof r)) continue;
+        if (jt_store_save((uint16_t)(STORE_AT + 64 * p), pattern_tag(p), &r, sizeof r)) bytes_copy(&kept[p], &r, sizeof r);
+        else ok = false;
+    }
+    make_settings(&c);
+    if (!bytes_same(&c, &kept_settings, sizeof c)) {
+        if (jt_store_save(SETTINGS_AT, SETTINGS_TAG, &c, sizeof c)) bytes_copy(&kept_settings, &c, sizeof c);
+        else ok = false;
+    }
+    return ok;
+}
+
+/* A pattern or its sound differs from what a power-on would bring back. */
+static bool unsaved(void) {
+    pattern_rec_t r;
+    for (int p = 0; p < PATTERNS; p++) {
+        make_record(p, &r);
+        if (!bytes_same(&r, &kept[p], sizeof r)) return true;
+    }
+    return false;
+}
+
 /* ---- display ---- */
 static const char *const LAYER_NAMES[LAYERS] = {"NOTES", "ACCENTS", "SLIDES", "OCTAVES", "KICK", "HAT"};
 #define CLEAR_MS 1000
+#define RESET_MS 2000
 
 static void block(int x, int y, int w, int h) {
     for (int j = y; j < y + h; j++)
@@ -368,45 +734,68 @@ static void draw(int layer, uint16_t touching) {
         else if (layer == HAT) jt_oled_pixel(x + 3, 29, true);
         if (touching >> (15 - s) & 1) frame(x, 5, 8, 18);
     }
-    if (playing && seq.step >= 0) block(seq.step * 8 + 1, 31, 6, 1);
+    /* the bottom line: the step being played, narrow while acid is quiet under the clock;
+     * dots right across while the clock is there and has not started */
+    if (ext && !ext_run) {
+        for (int x = 1; x < JT_OLED_W; x += 4) jt_oled_pixel(x, 31, true);
+    } else if ((ext ? ext_run : playing) && seq.step >= 0) {
+        if (ext && ext_mute) block(seq.step * 8 + 3, 31, 2, 1);
+        else block(seq.step * 8 + 1, 31, 6, 1);
+    }
 }
 
-static void draw_info(int bpm) {
+/* While SELECT is held. Under MIDI clock the tempo is the clock's and reads EXT, not BPM. */
+static void draw_info(void) {
     char line[17], *p = number(text(line, "PATTERN "), (queued >= 0 ? queued : pattern) + 1);
+    int tr = transpose, shown = ext ? (int)(SR * 15.0f / step_samples + 0.5f) : bpm;
+    if (tr) {
+        p = text(p, tr > 0 ? "  +" : "  -");
+        p = number(p, tr > 0 ? tr : -tr);
+    }
     *p = 0;
     jt_oled_text(0, 0, line);
-    p = number(text(number(line, bpm), " BPM SWING "), (int)(swing * 200.0f + 0.5f));
+    p = number(text(number(line, shown), ext ? " EXT SWING " : " BPM SWING "), (int)(swing * 200.0f + 0.5f));
     *p = 0;
     jt_oled_text(0, 12, line);
-    p = text(line, analog ? "ANALOG FILTER" : "DIGITAL FILTER");
+    bool dirty = unsaved();
+    p = text(text(line, analog ? "ANALOG" : "DIGITAL"), dirty ? "" : " FILTER");
     *p = 0;
     jt_oled_text(0, 24, line);
+    if (dirty) jt_oled_text(JT_OLED_W - 8 * 7, 24, "UNSAVED");
 }
 
-/* While a button is held: the two settings the knobs now turn, and for OSC the sound's number. */
-static void draw_knobs(int layer, int sound) {
+/* While a button is held: the two settings the knobs now turn and, top right, what the keys
+ * now choose: with OSC the sound, with AMP the transposition, with SETTINGS the MIDI channel. */
+static void draw_knobs(int layer) {
     for (int i = 0; i < 2; i++) {
         jt_oled_text(0, 16 * i, KNOB_NAMES[layer][i]);
         frame(0, 9 + 16 * i, JT_OLED_W, 6);
         block(2, 11 + 16 * i, (int)(P[KNOBS[layer + 1][i]] * (float)(JT_OLED_W - 4)), 2);
     }
-    if (layer == NOTE) {
-        char num[9], *p = number(text(num, "SOUND "), sound + 1);
-        *p = 0;
-        jt_oled_text(JT_OLED_W - 8 * (int)(p - num), 0, num);
+    char label[11], *p = label;
+    if (layer == NOTE) p = number(text(p, "SOUND "), psound[pattern].number + 1);
+    else if (layer == OCT) {
+        int tr = transpose;
+        p = number(text(p, tr > 0 ? "TRANSP +" : tr < 0 ? "TRANSP -" : "TRANSP "), tr < 0 ? -tr : tr);
+    } else if (layer == HAT) {
+        p = channel ? number(text(p, "CH "), channel) : text(p, "CH ALL");
     }
+    *p = 0;
+    jt_oled_text(JT_OLED_W - 8 * (int)(p - label), 0, label);
 }
 
-static void draw_clear(int layer, int held_ms, bool done) {
-    char line[17], *p = text(line, done ? LAYER_NAMES[layer] : "CLEAR ");
-    p = text(p, done ? " CLEARED" : LAYER_NAMES[layer]);
-    if (!done) *p++ = '?';
-    *p = 0;
-    jt_oled_text((JT_OLED_W - 8 * (int)(p - line)) / 2, done ? 12 : 2, line);
-    if (done) return;
-    jt_oled_text(16, 13, "KEEP HOLDING");
+static void centred(int y, const char *s) {
+    int n = 0;
+    while (s[n]) n++;
+    jt_oled_text((JT_OLED_W - 8 * n) / 2, y, s);
+}
+
+/* A held gesture that changes saved or edited work: the question and the time left. */
+static void draw_hold(const char *question, int held_ms, int total_ms) {
+    centred(2, question);
+    centred(13, "KEEP HOLDING");
     frame(0, 24, JT_OLED_W, 8);
-    block(2, 26, (JT_OLED_W - 4) * (CLEAR_MS - held_ms) / CLEAR_MS, 4);
+    block(2, 26, (JT_OLED_W - 4) * (total_ms - held_ms) / total_ms, 4);
 }
 
 /* bit n = button n, bit 6 = SELECT pressed; debounced as in examples/speak */
@@ -428,30 +817,71 @@ static uint8_t buttons(void) {
     return state;
 }
 
-static void use_sound(int n) {
-    for (int i = 0; i < SOUND_PARAMS; i++) P[i] = (float)SOUND[n][i] * (1.0f / 255.0f);
+/* What just happened, two lines for 0.8 s: a = first line, with n after it unless n < 0. */
+static char said[2][17];
+static uint32_t said_until;
+static void say(uint32_t t, const char *a, int n, const char *b) {
+    char *p = text(said[0], a);
+    if (n >= 0) p = number(p, n);
+    *p = 0;
+    *text(said[1], b) = 0;
+    said_until = t + 800;
 }
 
 int main(void) {
-    int layer = NOTE, bpm = 126, quiet = 0, last_mod = -1, sound = 0;
+    int layer = NOTE, calm = 0, last_mod = -1, seen_pattern = -1;
+    int clock_seen = 0;                     /* MIDI clock as last shown: 0 none, 1 there and not started, 2 running */
     int anchor[2], owns[2] = {0, 0};
     uint16_t last_bits = 0, stable = 0, touched = 0, made = 0, edited = 0;
     uint8_t held = 0, leds = 0xFF, as_shift = 0, fresh_note = 0;
-    uint32_t led_until[LAYERS] = {0}, info_until = 0, select_since = 0, clear_since = 0, cleared_until = 0;
+    uint32_t led_until[LAYERS] = {0}, info_until = 0, select_since = 0, clear_since = 0, hold_since = 0;
     int select_mode = 0;                    /* 0 up, 1 held as shift (a tap if nothing follows), 2 used up */
-    int clearing = -1, cleared = -1;
+    int clearing = -1;                      /* the layer whose clear is counting down */
+    int holding = -1;                       /* with SELECT held: ACC counts down a paste, OCT a save */
     bool shift_acted = false;
     int32_t enc_last;
 
     jt_init();
-    factory();
-    use_sound(0);
+    reset_all();
+    load_all();
     jt_tape_init(&tape, tape_buf, TAPE);
     jt_filter(1000, 0);
     jt_audio_init(render);
     jt_usb_init();
 
     for (int i = 0; i < 6; i++) { held = buttons(); jt_delay_ms(8); }
+
+    /* SELECT held at power-on: a factory reset once it has been held for 2 s more. Nothing
+     * plays meanwhile; the time is the audio clock's, as everywhere else. SELECT alone: when
+     * the LED/key chip does not answer, its buttons all read as held (jt_keys_raw then returns
+     * FF), and the first readings after power-on can show the same. */
+    if (held == 64) {
+        uint32_t from = audio_blocks * 2, ms = 0;
+        playing = false;
+        while (held == 64 && ms < RESET_MS) {
+            jt_oled_clear();
+            draw_hold("FACTORY RESET?", (int)ms, RESET_MS);
+            jt_oled_flush();
+            jt_delay_ms(8);
+            held = buttons();
+            ms = audio_blocks * 2 - from;
+        }
+        if (held == 64) {
+            jt_oled_clear();
+            centred(12, "RESETTING");
+            jt_oled_flush();
+            jt_irq_off();
+            reset_all();
+            jt_irq_on();
+            say(audio_blocks * 2, "FACTORY RESET", -1, save_all() ? "SAVED" : "NOT SAVED");
+            said_until += 700;
+        }
+        jt_irq_off();
+        seq.step = -1;
+        seq.left = 0.0f;
+        playing = true;
+        jt_irq_on();
+    }
     enc_last = jt_encoder();
     anchor[0] = jt_pot(JT_ADC_CUTOFF);
     anchor[1] = jt_pot(JT_ADC_RESONANCE);
@@ -465,24 +895,27 @@ int main(void) {
 
         /* keyboard: two agreeing readings to change, a few empty ones to let go */
         uint16_t bits = jt_keyboard();
-        if (bits && bits == last_bits) { stable = bits; quiet = 0; }
-        else if (!bits && ++quiet >= 3) stable = 0;
+        if (bits && bits == last_bits) { stable = bits; calm = 0; }
+        else if (!bits && ++calm >= 3) stable = 0;
         last_bits = bits;
         uint16_t down = (uint16_t)(stable & ~touched), up = (uint16_t)(touched & ~stable);
         touched = stable;
 
         /* A held button turns the knobs and SELECT into that layer's. Held SELECT is a shift
-         * key; a button pressed during it is a switch (filter type, mutes), not a hold. */
+         * key; a button pressed during it is a switch (filter type, mutes, copy) or the start
+         * of a held gesture (paste, save), not a hold. */
         bool shift = select_mode == 1 && (now & 64);
         if (!escape)
             for (int i = 0; i < LAYERS; i++)
                 if (pressed >> i & 1) {
                     if (shift) {
-                        if (i == SLD) { analog = !analog; if (!analog) jt_filter(1000, 0); }
-                        else if (i == KICK || i == HAT) mute ^= (uint8_t)(1u << i);
+                        if (i == SLD) { analog = !analog; if (!analog) jt_filter(1000, 0); info_until = t + 900; }
+                        else if (i == KICK || i == HAT) { mute ^= (uint8_t)(1u << i); info_until = t + 900; }
+                        else if (i == NOTE) { copy_pattern(); say(t, "PATTERN ", clip_from + 1, "COPIED"); }
+                        else if (i == ACC && clip_from < 0) say(t, "NOTHING", -1, "COPIED YET");
+                        else { holding = i; hold_since = t; }
                         as_shift |= (uint8_t)(1u << i);
                         shift_acted = true;
-                        info_until = t + 900;
                     } else layer = i;
                 }
         as_shift &= now;
@@ -497,8 +930,19 @@ int main(void) {
         }
         if (released & 64) {
             if (select_mode == 1 && !shift_acted && t - select_since < 500) {
-                playing = !playing;
-                if (playing) { seq.step = -1; seq.left = 0.0f; }
+                jt_irq_off();
+                if (ext && ext_sync) {                      /* the master counts the bar: quiet, or back at its place */
+                    ext_mute = !ext_mute;
+                    if (ext_mute) quiet();
+                } else if (ext) {                           /* a clock that sent no start: start at the next tick, or stop */
+                    ext_run = !ext_run;
+                    if (ext_run) { seq.step = -1; clk.count = 0; seq.left = BIG; }
+                    else silence();
+                } else {
+                    playing = !playing;
+                    if (playing) { seq.step = -1; seq.left = 0.0f; }
+                }
+                jt_irq_on();
             }
             select_mode = 0;
         }
@@ -509,9 +953,25 @@ int main(void) {
             if (!(now & 64) || mod != clearing) clearing = -1;
             else if (t - clear_since >= CLEAR_MS) {
                 clear(clearing);
-                cleared = clearing;
-                cleared_until = t + 800;
+                say(t, LAYER_NAMES[clearing], -1, "CLEARED");
                 clearing = -1;
+            }
+        }
+        if (holding >= 0) {                                 /* SELECT and the button, for a second */
+            if (!(now & 64) || !(now >> holding & 1)) holding = -1;
+            else if (t - hold_since >= CLEAR_MS) {
+                if (holding == ACC) {
+                    int to = paste_pattern();
+                    last_mod = -2;                          /* the knobs wait until they are moved */
+                    say(t, "PATTERN ", to + 1, "PASTED");
+                } else {
+                    jt_oled_clear();
+                    centred(12, "SAVING");
+                    jt_oled_flush();
+                    bool ok = save_all();
+                    say(audio_blocks * 2, ok ? "SAVED" : "SAVE FAILED", -1, "");
+                }
+                holding = -1;
             }
         }
 
@@ -540,21 +1000,34 @@ int main(void) {
                 shift_acted = true;
                 info_until = t + 900;
             } else {
-                bpm += steps;
-                bpm = bpm < 60 ? 60 : bpm > 200 ? 200 : bpm;
-                step_samples = SR * 15.0f / (float)bpm;
+                if (!ext) {                                 /* under MIDI clock the tempo is the clock's */
+                    bpm += steps;
+                    bpm = bpm < 60 ? 60 : bpm > 200 ? 200 : bpm;
+                    tempo_samples = SR * 15.0f / (float)bpm;
+                }
                 info_until = t + 900;
             }
         }
 
-        /* keys: with SELECT held, a pattern; with OSC held, a sound; otherwise the steps */
+        /* keys: with SELECT held, a pattern; with OSC held, a sound; with AMP, the transposition;
+         * with SETTINGS, the MIDI channel; otherwise the steps */
         if (shift) {
             int k = jt_keyboard_lowest(down);
             if (k >= 0) { queued = k; shift_acted = true; info_until = t + 900; }
             edited |= stable;
         } else if (mod >= 0) {
             int k = jt_keyboard_lowest(down);
-            if (k >= 0 && mod == NOTE) { sound = k; use_sound(k); last_mod = -2; }
+            if (k >= 0 && mod == NOTE) {
+                jt_irq_off();
+                choose_sound(pattern, k);
+                use_sound(pattern);
+                jt_irq_on();
+                last_mod = -2;
+            } else if (k >= 0 && mod == OCT) {
+                transpose = k - 1;                          /* the lowest key is B: the C key is "as written" */
+            } else if (k >= 0 && mod == HAT) {
+                channel = channel == k + 1 ? 0 : (uint8_t)(k + 1);
+            }
             edited |= stable;
         } else {
             for (int s = 0; s < STEPS; s++) {
@@ -576,17 +1049,38 @@ int main(void) {
         made &= stable;
         edited &= stable;
 
-        /* knobs: cutoff and resonance, or the held button's pair; each waits until it is moved */
+        /* knobs: cutoff and resonance, or the held button's pair; each waits until it is moved.
+         * A new pattern brings its own sound, and a CC moves a setting: then too. */
+        int playing_pattern = pattern;
+        if (playing_pattern != seen_pattern) { seen_pattern = playing_pattern; last_mod = -2; }
         if (mod != last_mod) {
             last_mod = mod;
             anchor[0] = jt_pot(JT_ADC_CUTOFF);
             anchor[1] = jt_pot(JT_ADC_RESONANCE);
             owns[0] = owns[1] = 0;
         }
+        jt_irq_off();
+        uint32_t moved = cc_moved;
+        cc_moved = 0;
+        jt_irq_on();
         for (int i = 0; i < 2; i++) {
             int raw = jt_pot(i == 0 ? JT_ADC_CUTOFF : JT_ADC_RESONANCE), d = raw - anchor[i];
+            if (moved >> KNOBS[mod + 1][i] & 1) { anchor[i] = raw; owns[i] = 0; d = 0; }
             if (!owns[i] && (d > 90 || d < -90)) owns[i] = 1;
-            if (owns[i]) P[KNOBS[mod + 1][i]] = raw >= 4000 ? 1.0f : (float)raw * (1.0f / 4000.0f);
+            if (owns[i]) {
+                float v = raw >= 4000 ? 1.0f : (float)raw * (1.0f / 4000.0f);
+                jt_irq_off();
+                if (pattern == seen_pattern) set_param(KNOBS[mod + 1][i], v);   /* not into a pattern just begun */
+                jt_irq_on();
+            }
+        }
+
+        /* The clock arriving with no start, and the clock going, both leave acid stopped: say so. */
+        int clock_now = !ext ? 0 : ext_run ? 2 : 1;
+        if (clock_now != clock_seen) {
+            if (clock_now == 1 && clock_seen == 0) say(t, "MIDI CLOCK", -1, "WAITING");
+            else if (clock_now == 0) say(t, "MIDI CLOCK", -1, "GONE");
+            clock_seen = clock_now;
         }
 
         /* lights: the open layer, and flashes for accents, kick and hat */
@@ -601,10 +1095,23 @@ int main(void) {
         if (want != leds) { leds = want; jt_leds(leds); }
 
         jt_oled_clear();
-        if (clearing >= 0) draw_clear(clearing, (int)(t - clear_since), false);
-        else if (t < cleared_until) draw_clear(cleared, 0, true);
-        else if (mod >= 0) draw_knobs(mod, sound);
-        else if (t < info_until) draw_info(bpm);
+        if (clearing >= 0) {
+            char q[17], *p = text(text(q, "CLEAR "), LAYER_NAMES[clearing]);
+            *p++ = '?';
+            *p = 0;
+            draw_hold(q, (int)(t - clear_since), CLEAR_MS);
+        } else if (holding == OCT) {
+            draw_hold("SAVE ALL?", (int)(t - hold_since), CLEAR_MS);
+        } else if (holding == ACC) {
+            char q[17], *p = number(text(number(text(q, "PASTE "), clip_from + 1), " ON "), (queued >= 0 ? queued : pattern) + 1);
+            *p++ = '?';
+            *p = 0;
+            draw_hold(q, (int)(t - hold_since), CLEAR_MS);
+        } else if (t < said_until) {
+            if (said[1][0]) { centred(6, said[0]); centred(18, said[1]); }
+            else centred(12, said[0]);
+        } else if (mod >= 0) draw_knobs(mod);
+        else if (t < info_until) draw_info();
         else draw(layer, stable);
         jt_oled_flush();
     }

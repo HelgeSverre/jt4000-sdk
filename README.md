@@ -56,7 +56,7 @@ from Music Tribe's update server the way SynthTribe does.
 
 | Name | What it is |
 |---|---|
-| `acid` | A 303-style bassline machine with accent and slide |
+| `acid` | A 303-style bassline machine with accent and slide; saves its patterns and follows MIDI clock |
 | `groove` | A six-track groovebox: drums, bass, lead and a voice |
 | `drone` | An additive drone: the 16 keys are 16 partials |
 | `choir` | A pad made from frozen speech, up to four voices |
