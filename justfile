@@ -70,6 +70,18 @@ sim app="hello" *args:
     make -C sdk APP={{ app }}
     {{ uv }} run --with unicorn tools/emu.py sdk/build/{{ app }}/{{ app }}.bin {{ args }}
 
+# === Web flasher ===
+
+# Collect the firmware the web flasher serves into web/firmware
+[group('web')]
+web-build *args:
+    {{ uv }} run web/build.py {{ args }}
+
+# Build and serve the web flasher on localhost:8000 (Web Serial needs https or localhost)
+[group('web')]
+web: web-build
+    {{ uv }} run python -m http.server 8000 --directory web
+
 # === Words ===
 
 # Rebuild an app's word bank

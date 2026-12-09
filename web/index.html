@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JT-4000 Firmware Flasher</title>
+<meta name="claude:search" content="A web flasher and firmware checker for the Behringer JT-4000 Micro synthesizer. Pick one of the example firmwares or a stock image from a library, see every check the bootloader will make and a map of all 98,304 bytes, then write it to the synth over USB, or to a simulated synth. Dark page drawn after the synth's blue panel with orange lettering and a pixel display.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* One world: the synth's own face. Charcoal case, blue panel slab with ink frame lines and
+   orange legend tabs sitting on them, firmware cards drawn as the outlined touch keys. */
+:root {
+  color-scheme: dark;
+  --case: #1f2025;
+  --case-2: #2a2b32;
+  --panel: #44517a;
+  --panel-deep: #36416380;
+  --ink: #151927;
+  --legend: #f79a2c;
+  --paper: #eef1f8;
+  --soft: #ccd3e8;
+  --glass: #060b15;
+  --pixel: #43b5ff;
+  --led: #ff4a3d;
+  --ok: #86e3a8;
+  --bad: #ff8073;
+  --key: #0e0e10;
+  --display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--case);
+  color: var(--paper);
+  font: 400 15px/1.5 var(--body);
+  font-stretch: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--legend); outline-offset: 2px; }
+a { color: var(--legend); }
+canvas { display: block; max-width: 100%; image-rendering: pixelated; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+.wrap { max-width: 1420px; margin: 0 auto; padding: 20px clamp(16px, 2.5vw, 32px) 40px; }
+
+/* ---------- masthead ---------- */
+.mast { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; margin-bottom: 22px; }
+.word { display: flex; align-items: baseline; gap: 10px; margin: 0; line-height: 1; }
+.word b { font: 900 clamp(34px, 5vw, 54px)/0.9 var(--display); font-stretch: 112%; color: var(--legend); letter-spacing: 0.01em; }
+.word span { font: 800 clamp(16px, 2vw, 22px)/1 var(--display); font-stretch: 110%; color: var(--paper); letter-spacing: 0.04em; }
+.sub { font: 700 12px/1.2 var(--display); font-stretch: 108%; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); margin: 6px 0 0; }
+.mast-right { margin-left: auto; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.seg { display: inline-flex; background: var(--key); border: 1.5px solid #fff3; border-radius: 999px; padding: 3px; }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 6px 14px; font: 700 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+.seg button[aria-pressed="true"] { background: var(--legend); color: var(--ink); }
+.seg button:disabled { opacity: 0.4; cursor: not-allowed; }
+.cap { font: 600 11px/1 var(--mono); padding: 6px 9px; border-radius: 6px; border: 1.5px solid #fff3; color: var(--soft); }
+.cap[data-on="true"] { border-color: var(--ok); color: var(--ok); }
+.cap[data-on="false"] { border-color: var(--bad); color: var(--bad); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 28px; align-items: start; }
+@media (max-width: 1040px) { .layout { grid-template-columns: minmax(0, 1fr); } .bench { order: -1; position: static !important; max-height: none !important; } }
+
+/* ---------- library ---------- */
+.shelves { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.shelves button { border: 1.5px solid #fff3; background: none; border-radius: 8px; padding: 7px 12px; font: 700 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+.shelves button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+.shelves .n { opacity: 0.6; margin-left: 5px; font-family: var(--mono); font-weight: 500; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 12px; }
+.card {
+  display: flex; flex-direction: column; gap: 9px; text-align: left; padding: 10px 10px 12px;
+  background: var(--key); border: 1.5px solid #ffffffb0; border-radius: 10px; min-width: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.card:hover { transform: translateY(-2px); border-color: #fff; }
+.card[aria-pressed="true"] { border-color: var(--legend); box-shadow: 0 0 0 2px var(--legend); }
+.card .oled { width: 100%; aspect-ratio: 4 / 1; background: var(--glass); border-radius: 4px; }
+.card h3 { margin: 0; font: 800 16px/1.1 var(--display); font-stretch: 108%; letter-spacing: 0.06em; text-transform: uppercase; color: var(--legend); overflow-wrap: anywhere; }
+.card p { margin: 0; font-size: 13px; line-height: 1.38; color: var(--soft); }
+.card .foot { margin-top: auto; display: flex; align-items: center; gap: 8px; font: 500 11px/1 var(--mono); color: var(--soft); }
+.meter { flex: 1; height: 5px; background: #ffffff1f; border-radius: 3px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--pixel); }
+.card.drop { border-style: dashed; justify-content: center; align-items: flex-start; min-height: 150px; }
+.card.drop.over { border-color: var(--legend); background: #f79a2c1a; }
+.note { border: 1.5px solid #fff3; border-radius: 10px; padding: 14px 16px; color: var(--soft); margin-bottom: 14px; }
+.note code { font-family: var(--mono); color: var(--paper); }
+
+/* ---------- bench: the panel slab ---------- */
+.bench {
+  position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto;
+  background: var(--panel); border-radius: 22px; padding: 26px 20px 20px;
+  box-shadow: 0 0 0 8px var(--case-2);
+  display: flex; flex-direction: column; gap: 26px;
+}
+.frame { position: relative; border: 3px solid var(--ink); border-radius: 14px; padding: 22px 14px 14px; min-width: 0; }
+.tab {
+  position: absolute; top: -13px; left: 14px; background: var(--ink); color: var(--legend);
+  font: 800 13px/1 var(--display); font-stretch: 108%; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 6px 11px; border-radius: 8px;
+}
+.tab.right { left: auto; right: 14px; color: var(--paper); font-family: var(--mono); font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 12px; }
+
+.face { display: flex; flex-direction: column; gap: 14px; }
+.bezel { background: var(--glass); border-radius: 6px; padding: 12px 10px; }
+#oled { width: 100%; aspect-ratio: 4 / 1; }
+.leds { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.led { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 800 10px/1 var(--display); letter-spacing: 0.08em; color: var(--legend); }
+.led i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #8492c4, #5a689c 60%, #3c4670); border: 2px solid var(--ink); }
+.bench[data-state="update"] .led i, .bench[data-state="writing"] .led i { animation: blink 0.7s steps(2, jump-none) infinite; }
+.bench[data-state="running"] .led:first-child i { background: radial-gradient(circle at 35% 30%, #ffb0a8, var(--led) 60%); box-shadow: 0 0 14px var(--led); }
+@keyframes blink { 50% { background: radial-gradient(circle at 35% 30%, #ffb0a8, var(--led) 60%); box-shadow: 0 0 12px var(--led); } }
+@media (prefers-reduced-motion: reduce) { .bench .led i { animation: none !important; } .card { transition: none; } }
+.status { margin: 0; font-size: 13px; color: var(--soft); min-height: 1.5em; }
+
+.sel h2 { margin: 0 0 4px; font: 900 26px/1 var(--display); font-stretch: 110%; letter-spacing: 0.05em; text-transform: uppercase; color: var(--paper); overflow-wrap: anywhere; }
+.sel .line { margin: 0 0 8px; color: var(--legend); font-weight: 600; }
+.sel .about { margin: 0; font-size: 14px; color: var(--soft); max-width: 62ch; }
+.sel .meta { margin: 10px 0 0; font: 500 12px/1.5 var(--mono); color: var(--soft); overflow-wrap: anywhere; }
+
+.go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn {
+  border: 0; border-radius: 10px; padding: 13px 18px; background: var(--legend); color: var(--ink);
+  font: 900 15px/1 var(--display); font-stretch: 108%; letter-spacing: 0.08em; text-transform: uppercase;
+  box-shadow: 0 3px 0 #a55f10;
+}
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #a55f10; }
+.btn:disabled { background: #7c86a8; color: #2a3150; box-shadow: none; cursor: not-allowed; }
+.btn.alt { background: var(--paper); box-shadow: 0 3px 0 #8b93ad; }
+.steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.steps li { font: 700 10px/1.2 var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: #a9b3d3; padding-top: 9px; border-top: 4px solid #151927a0; }
+.steps li[data-s="active"] { color: var(--paper); border-color: var(--legend); }
+.steps li[data-s="done"] { color: var(--ok); border-color: var(--ok); }
+.steps li[data-s="fail"] { color: var(--bad); border-color: var(--bad); }
+.bar { margin-top: 12px; height: 10px; background: var(--ink); border-radius: 5px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--pixel); }
+.progress { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font: 500 12px/1.3 var(--mono); color: var(--soft); }
+.verdict { margin: 12px 0 0; font-size: 14px; }
+.verdict.ok { color: var(--ok); } .verdict.bad { color: var(--bad); }
+
+#map { width: 100%; aspect-ratio: 3 / 2; background: var(--glass); border-radius: 4px; cursor: crosshair; }
+.maprow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-top: 8px; font: 500 11px/1.4 var(--mono); color: var(--soft); }
+.key { display: inline-flex; align-items: center; gap: 5px; margin-right: 10px; }
+.key i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.mem { display: flex; height: 22px; margin-top: 12px; border-radius: 5px; overflow: hidden; border: 2px solid var(--ink); }
+.mem div { min-width: 2px; }
+.mem .boot { background: repeating-linear-gradient(135deg, #151927 0 5px, #2a3150 5px 10px); }
+.mem .code { background: var(--pixel); }
+.mem .free { background: #151927; }
+.mem .trail { background: var(--legend); }
+.memlab { position: relative; display: flex; justify-content: space-between; margin-top: 4px; font: 500 10.5px/1.3 var(--mono); color: var(--soft); }
+.memlab .app { position: absolute; left: 25%; }
+
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.checks li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.pill { font: 600 10.5px/1 var(--mono); text-align: center; padding: 4px 0; border-radius: 4px; background: var(--ink); color: var(--ok); }
+.pill.bad { background: var(--bad); color: var(--ink); }
+.pill.info { color: var(--pixel); }
+.checks b { font-weight: 600; }
+.checks .v { display: block; font: 500 12px/1.4 var(--mono); color: var(--soft); overflow-wrap: anywhere; }
+
+#log { margin: 0; height: 170px; overflow: auto; background: var(--glass); border-radius: 6px; padding: 10px 12px; font: 400 12px/1.5 var(--mono); color: #b9c6e4; white-space: pre-wrap; overflow-wrap: anywhere; }
+#log .tx { color: var(--legend); } #log .rx { color: var(--pixel); } #log .ok { color: var(--ok); } #log .bad { color: var(--bad); }
+
+footer { margin-top: 32px; font-size: 13px; color: #a3a8b8; max-width: 90ch; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="mast">
+    <div>
+      <h1 class="word"><b>JT-4000</b><span>MICRO</span></h1>
+      <p class="sub">Custom firmware flasher</p>
+    </div>
+    <div class="mast-right">
+      <span class="cap" id="cap-serial" title="Web Serial reaches the bootloader">USB serial</span>
+      <span class="cap" id="cap-midi" title="Web MIDI restarts the synth into update mode">MIDI</span>
+      <div class="seg" role="group" aria-label="What to flash">
+        <button type="button" id="mode-real" aria-pressed="false">Synth on USB</button>
+        <button type="button" id="mode-sim" aria-pressed="true">Simulated synth</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main>
+      <div class="note" id="note" hidden></div>
+      <div class="shelves" id="shelves" role="group" aria-label="Shelves"></div>
+      <div class="grid" id="grid"></div>
+      <input type="file" id="file" class="sr" accept=".bin,application/octet-stream" tabindex="-1">
+    </main>
+
+    <aside class="bench" id="bench" data-state="idle" aria-label="The synth">
+      <section class="frame face">
+        <span class="tab">Synth</span>
+        <span class="tab right" id="port">not connected</span>
+        <div class="bezel"><canvas id="oled" width="128" height="32" aria-label="The synth's display"></canvas></div>
+        <div class="leds" aria-hidden="true">
+          <div class="led"><i></i>OSC</div><div class="led"><i></i>LFO</div><div class="led"><i></i>FILTER</div>
+          <div class="led"><i></i>AMP</div><div class="led"><i></i>ARP</div><div class="led"><i></i>SETTINGS</div>
+        </div>
+        <p class="status" id="status"></p>
+      </section>
+
+      <section class="frame sel">
+        <span class="tab">Firmware</span>
+        <h2 id="sel-name">&nbsp;</h2>
+        <p class="line" id="sel-line"></p>
+        <p class="about" id="sel-about"></p>
+        <p class="meta" id="sel-meta"></p>
+      </section>
+
+      <section class="frame">
+        <span class="tab">Flash</span>
+        <div class="go">
+          <button type="button" class="btn" id="flash" disabled>Flash</button>
+          <button type="button" class="btn alt" id="pick" hidden>Choose the synth's port</button>
+        </div>
+        <ol class="steps" id="steps">
+          <li data-k="find">Find</li><li data-k="update">Update mode</li><li data-k="ident">Identify</li>
+          <li data-k="erase">Erase</li><li data-k="write">Write</li><li data-k="start">Start</li>
+        </ol>
+        <div class="bar" role="progressbar" aria-label="Written" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><i></i></div>
+        <div class="progress"><span id="prog-a">0x08008000</span><span id="prog-b">0 / 98,304 bytes</span></div>
+        <p class="verdict" id="verdict" role="status"></p>
+      </section>
+
+      <section class="frame">
+        <span class="tab">All 98,304 bytes</span>
+        <span class="tab right" id="hover">one pixel per byte</span>
+        <canvas id="map" width="384" height="256" aria-label="Map of the image, one pixel per byte"></canvas>
+        <div class="maprow">
+          <span>
+            <span class="key"><i style="background:#43b5ff"></i>code</span>
+            <span class="key"><i style="background:#f79a2c"></i>text</span>
+            <span class="key"><i style="background:#eef1f8"></i>FF</span>
+            <span class="key"><i style="background:#ff4a3d"></i>trailer</span>
+            <span class="key"><i style="background:repeating-linear-gradient(135deg,#151927 0 2px,#8c97bd 2px 4px)"></i>bootloader, never written</span>
+          </span>
+          <span class="seg" role="group" aria-label="Map view">
+            <button type="button" id="view-plain" aria-pressed="true">Decrypted</button>
+            <button type="button" id="view-enc" aria-pressed="false">As sent</button>
+          </span>
+        </div>
+        <div class="mem" id="mem" aria-hidden="true"></div>
+        <div class="memlab"><span>0x08000000</span><span class="app">0x08008000 application</span><span>0x08020000</span></div>
+      </section>
+
+      <section class="frame">
+        <span class="tab">Checks</span>
+        <span class="tab right" id="checks-sum"></span>
+        <ul class="checks" id="checks"></ul>
+      </section>
+
+      <section class="frame">
+        <span class="tab">Log</span>
+        <pre id="log" aria-live="polite"></pre>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    Unofficial. Not affiliated with or endorsed by Behringer or Music Tribe. Flashing never touches the bootloader in the
+    first 32 KiB of flash; a broken firmware is recovered by holding OSC + SETTINGS while switching the synth on.
+    The synth is reached with Web Serial, which Chrome and Edge on a computer have. Nothing leaves your browser.
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ===== core: image format, Speck-64/128 CBC, checks. Mirrors tools/fwcrypt.py, fwpack.py, flash.py ===== */
+const SIZE = 0x18000, TRAILER = SIZE - 16, BASE = 0x08008000, CHUNK = 32;
+const KEY = Uint8Array.from("-MakeLoveNotWar-", c => c.charCodeAt(0));
+const IV = [0x11223344, 0x55667788];
+const RKS = (() => {
+  const w = new Uint32Array(KEY.slice().buffer), l = [w[1] | 0, w[2] | 0, w[3] | 0], rks = new Int32Array(27);
+  let k = w[0] | 0;
+  for (let i = 0; i < 27; i++) {
+    rks[i] = k;
+    const j = i % 3;
+    l[j] = ((((l[j] >>> 8) | (l[j] << 24)) + k) | 0) ^ i;
+    k = ((k << 3) | (k >>> 29)) ^ l[j];
+  }
+  return rks;
+})();
+function cbcEncrypt(data) {
+  const w = new Uint32Array(data.slice().buffer), out = new Uint32Array(w.length);
+  let py = IV[0], px = IV[1];
+  for (let i = 0; i < w.length; i += 2) {
+    let y = w[i] ^ py, x = w[i + 1] ^ px;
+    for (let r = 0; r < 27; r++) {
+      x = ((((x >>> 8) | (x << 24)) + y) | 0) ^ RKS[r];
+      y = ((y << 3) | (y >>> 29)) ^ x;
+    }
+    out[i] = py = y; out[i + 1] = px = x;
+  }
+  return new Uint8Array(out.buffer);
+}
+/* state = [py, px] carries the chain across calls, as the bootloader does across writes. */
+function cbcDecrypt(data, state = [IV[0], IV[1]]) {
+  const w = new Uint32Array(data.slice().buffer), out = new Uint32Array(w.length);
+  for (let i = 0; i < w.length; i += 2) {
+    const cy = w[i], cx = w[i + 1];
+    let y = cy, x = cx;
+    for (let r = 26; r >= 0; r--) {
+      y ^= x; y = (y >>> 3) | (y << 29);
+      x = ((x ^ RKS[r]) - y) | 0; x = (x << 8) | (x >>> 24);
+    }
+    out[i] = y ^ state[0]; out[i + 1] = x ^ state[1];
+    state[0] = cy; state[1] = cx;
+  }
+  return new Uint8Array(out.buffer);
+}
+const u32 = (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
+const put32 = (b, o, v) => { b[o] = v; b[o + 1] = v >>> 8; b[o + 2] = v >>> 16; b[o + 3] = v >>> 24; };
+const hex = (v, n = 8) => "0x" + (v >>> 0).toString(16).toUpperCase().padStart(n, "0");
+const hexs = b => Array.from(b, v => v.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+const markerOK = b => b[TRAILER + 8] === 0xAC && b[TRAILER + 9] === 0xEF && b[TRAILER + 10] === 0xAC && b[TRAILER + 11] === 0xEF;
+const sumTo = (b, n) => { let s = 0; for (let i = 0; i <= n && i < b.length; i++) s += b[i]; return s >>> 0; };
+const spOK = sp => sp >= 0x20000008 && sp <= 0x20007FF8;
+const resetOK = r => r >= BASE && r < 0x08020000 && (r & 1) === 1;
+function has(b, text) {
+  outer: for (let i = 0; i <= b.length - text.length; i++) {
+    for (let j = 0; j < text.length; j++) if (b[i + j] !== text.charCodeAt(j)) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/* Everything tools/flash.py refuses, as a list. Returns the image both ways when it is usable. */
+function analyse(raw) {
+  const checks = [], add = (ok, label, value) => checks.push({ ok, label, value });
+  let plain = null, enc = null, form = "";
+  if (raw.length === SIZE) {
+    const dec = cbcDecrypt(raw);
+    if (markerOK(dec)) { plain = dec; enc = raw; form = "encrypted update file"; }
+    else { plain = raw; enc = cbcEncrypt(raw); form = markerOK(raw) ? "plain image, encrypted here" : "no marker, encrypted or plain"; }
+    add(true, "Size", "98,304 bytes: a complete application image");
+  } else if (raw.length >= 8 && raw.length <= TRAILER && spOK(u32(raw, 0)) && resetOK(u32(raw, 4))) {
+    const code = raw.length;
+    plain = new Uint8Array(SIZE); plain.set(raw);
+    const length = Math.max((code + 3) & ~3, 0x10000);
+    put32(plain, TRAILER, length);
+    plain.set([0xAC, 0xEF, 0xAC, 0xEF], TRAILER + 8);
+    put32(plain, TRAILER + 4, sumTo(plain, length));
+    enc = cbcEncrypt(plain); form = "raw linker output, packaged here";
+    add(true, "Size", `${code.toLocaleString("en")} bytes of code, padded to 98,304 with a new trailer`);
+  } else {
+    add(false, "Size", `${raw.length.toLocaleString("en")} bytes. A complete image is 98,304 bytes; a raw linker output is at most 98,288 and starts with a vector table`);
+    return { ok: false, checks, plain: null, enc: null, form: "not an image" };
+  }
+  const length = u32(plain, TRAILER), cksum = u32(plain, TRAILER + 4), sp = u32(plain, 0), reset = u32(plain, 4);
+  const mk = markerOK(plain);
+  add(mk, "Marker", mk ? "AC EF AC EF at 0x0801FFF8, " + form : `${hexs(plain.subarray(TRAILER + 8, TRAILER + 12))} at 0x0801FFF8: not a JT-4000 image, or the wrong key`);
+  const lenOK = length >= 0x10000 && length <= TRAILER;
+  add(lenOK, "Length", `${hex(length, 5)}, the bootloader accepts 0x10000 to 0x17FF0`);
+  const sum = lenOK ? sumTo(plain, length) : 0;
+  add(lenOK && sum === cksum, "Checksum", lenOK ? `${hex(cksum)} stored, ${hex(sum)} summed over ${(length + 1).toLocaleString("en")} bytes` : "not summed: the length is out of range");
+  add(spOK(sp), "Stack pointer", `${hex(sp)}. The bootloader pops 8 bytes from it before the jump, so at most 0x20007FF8`);
+  add(resetOK(reset), "Reset vector", `${hex(reset)}, a Thumb address inside 0x08008000 to 0x0801FFFF`);
+  let tail = true;
+  if (lenOK) for (let i = length + 1; i < TRAILER; i++) if (plain[i]) { tail = false; break; }
+  add(tail, "After the length", tail ? "all zero, so the checksum covers every byte that matters" : "non-zero bytes that the checksum does not cover");
+  const model = has(plain, "JT-4000M MICRO") ? "m" : has(plain, "JT-4000 MICRO") ? "micro" : null;
+  let used = 0;
+  if (lenOK) for (let i = Math.min(length, TRAILER - 1); i >= 0; i--) if (plain[i]) { used = i + 1; break; }
+  const ok = checks.every(c => c.ok);
+  return { ok, checks, plain, enc, form, model, length, used, sp, reset };
+}
+
+/* ===== the bootloader's serial protocol (docs/BOOTLOADER.md) ===== */
+const ACK = 0x79, NACK = 0x1F, VID = 0x1397, PIDS = [0x127E, 0x12C8];
+const PID_NAME = { 0x127E: "JT-4000 Micro", 0x12C8: "JT-4000M" };
+const SYSEX = [0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x38];
+const HINTS = ["JT-4000", "JT4000", "SATURN"];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+class SerialLink {
+  constructor(port) { this.port = port; this.q = []; this.dead = null; this.pid = port.getInfo().usbProductId; this.name = PID_NAME[this.pid] || "serial port"; }
+  async open() {
+    await this.port.open({ baudRate: 115200 });
+    this.reader = this.port.readable.getReader(); this.writer = this.port.writable.getWriter();
+    (async () => {
+      try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; for (const v of value) this.q.push(v); this.wake?.(); } }
+      catch (e) { this.dead = e; }
+      this.dead ??= new Error("port closed"); this.wake?.();
+    })();
+  }
+  flush() { this.q.length = 0; }
+  async write(bytes) { await this.writer.write(Uint8Array.from(bytes)); }
+  async read(n, ms) {
+    const end = performance.now() + ms;
+    while (this.q.length < n && !this.dead) {
+      const left = end - performance.now();
+      if (left <= 0) break;
+      await new Promise(r => { this.wake = r; setTimeout(r, left); });
+    }
+    return this.q.splice(0, Math.min(n, this.q.length));
+  }
+  async close() {
+    try { await this.reader.cancel(); } catch {}
+    try { this.reader.releaseLock(); this.writer.releaseLock(); } catch {}
+    try { await this.port.close(); } catch {}
+  }
+}
+
+/* A bootloader in the page: answers the same bytes, decrypts what is written with the same
+   chained state, and makes the same start-up decision. It stands in where there is no USB. */
+class SimLink {
+  constructor() { this.pid = 0x127E; this.name = "simulated JT-4000 Micro"; this.out = []; this.flash = new Uint8Array(SIZE).fill(0xFF); this.cbc = [IV[0], IV[1]]; this.want = "cmd"; this.n = 0; this.started = null; }
+  async open() { await sleep(250); }
+  flush() { this.out.length = 0; }
+  async close() {}
+  async read(n, ms) { if (++this.n % 14 === 0) await sleep(0); if (this.wait) { await sleep(Math.min(this.wait, ms)); this.wait = 0; } return this.out.splice(0, Math.min(n, this.out.length)); }
+  async write(bytes) {
+    const b = Array.from(bytes), say = (...v) => this.out.push(...v);
+    if (this.want === "erase") { this.want = "cmd"; this.flash.fill(0xFF); this.wait = 700; return say(ACK); }
+    if (this.want === "addr") {
+      this.addr = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+      const ok = b.length === 5 && (b[0] ^ b[1] ^ b[2] ^ b[3]) === b[4] && this.addr >= BASE && this.addr < 0x08020000;
+      this.want = ok ? "data" : "cmd"; return say(ok ? ACK : NACK);
+    }
+    if (this.want === "data") {
+      this.want = "cmd";
+      const data = b.slice(1, -1); let x = b[0]; for (const v of data) x ^= v;
+      if (data.length !== b[0] + 1 || x !== b[b.length - 1] || data.length % 8) return say(NACK);
+      this.flash.set(cbcDecrypt(Uint8Array.from(data), this.cbc), this.addr - BASE);
+      return say(ACK);
+    }
+    if (b.length === 1 && b[0] === 0x7F) return say(ACK);
+    if (b.length !== 2 || (b[0] ^ b[1]) !== 0xFF) return say(NACK);
+    switch (b[0]) {
+      case 0x02: return say(ACK, 0x01, 0x04, 0x21, ACK);
+      case 0xAA: return say(ACK, 14, ...Array.from("BE_P0EJW_BOOT9", c => c.charCodeAt(0)), ACK);
+      case 0x44: this.want = "erase"; return say(ACK);
+      case 0x31: this.want = "addr"; return say(ACK);
+      case 0x21: {
+        const f = this.flash, len = u32(f, TRAILER);
+        this.started = markerOK(f) && len >= 0x10000 && len <= TRAILER && sumTo(f, len) === u32(f, TRAILER + 4);
+        return;                                   /* like the synth: the port goes before the ACK */
+      }
+      default: return say(NACK);
+    }
+  }
+}
+
+class Boot {
+  constructor(link, log) { this.l = link; this.log = log; }
+  async ack(what, ms = 3000) {
+    const b = await this.l.read(1, ms);
+    if (b[0] !== ACK) throw new Error(`${what}: expected ACK, got ${b.length ? hexs(b) : "nothing"}`);
+  }
+  async cmd(c, what) { await this.l.write([c, c ^ 0xFF]); await this.ack(what); }
+  async sync() { this.l.flush(); await this.l.write([0x7F]); this.log("7F", "tx"); await this.ack("sync"); this.log("79", "rx"); }
+  async getId() {
+    await this.cmd(0x02, "get id");
+    const d = await this.l.read(3, 3000);
+    if (d.length !== 3) throw new Error("get id: expected 3 bytes, got " + (hexs(d) || "nothing"));
+    await this.ack("get id end");
+    this.log("02 FD", "tx"); this.log(`79 ${hexs(d)} 79`, "rx");
+    return d;
+  }
+  async info() {
+    await this.cmd(0xAA, "info");
+    const n = await this.l.read(1, 3000);
+    if (!n.length) throw new Error("info: no reply");
+    const d = await this.l.read(n[0], 3000);
+    if (d.length !== n[0]) throw new Error(`info: expected ${n[0]} bytes, got ${d.length}`);
+    await this.ack("info end");
+    const text = String.fromCharCode(...d);
+    this.log("AA 55", "tx"); this.log(`79 ${hexs(n)} "${text}" 79`, "rx");
+    return text;
+  }
+  async erase() { await this.cmd(0x44, "erase"); await this.l.write([0xFF, 0xFF, 0x00]); await this.ack("erase done", 20000); }
+  async write(addr, data) {
+    await this.cmd(0x31, "write");
+    const a = [addr >>> 24, (addr >>> 16) & 255, (addr >>> 8) & 255, addr & 255];
+    await this.l.write([...a, a[0] ^ a[1] ^ a[2] ^ a[3]]);
+    await this.ack("write address");
+    let x = data.length - 1; for (const v of data) x ^= v;
+    await this.l.write([data.length - 1, ...data, x]);
+    await this.ack("write data");
+  }
+  async go() {
+    try {
+      await this.l.write([0x21, 0xDE]);
+      const r = await this.l.read(1, 1000);
+      if (r.length && r[0] !== ACK) throw new Error("refused");
+    } catch (e) { if (e.message === "refused") throw new Error("the bootloader refused to start the application. The image is written: switch the synth off and on to start it."); }
+  }
+}
+
+/* ===== page ===== */
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const serialOK = "serial" in navigator && (document.featurePolicy ? document.featurePolicy.allowsFeature("serial") : true);
+const midiOK = "requestMIDIAccess" in navigator && (document.featurePolicy ? document.featurePolicy.allowsFeature("midi") : true);
+const S = { items: [], shelf: "All", sel: null, an: null, view: "plain", written: -1, busy: false, sim: !serialOK, cache: new Map(), running: null };
+
+function log(text, cls = "") {
+  const t = new Date().toTimeString().slice(0, 8);
+  $("log").append(el("span", { className: cls, textContent: `${t}  ${cls === "tx" ? "> " : cls === "rx" ? "< " : ""}${text}\n` }));
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function drawOled(cv, hexBits) {
+  const g = cv.getContext("2d"), im = g.createImageData(128, 32), d = im.data;
+  for (let i = 0; i < 4096; i++) {
+    const on = hexBits && (parseInt(hexBits.substr((i >> 3) * 2, 2), 16) & (0x80 >> (i & 7)));
+    d.set(on ? [67, 181, 255, 255] : [6, 11, 21, 255], i * 4);
+  }
+  g.putImageData(im, 0, 0);
+}
+
+function drawMap() {
+  const g = $("map").getContext("2d"), im = g.createImageData(384, 256), d = im.data;
+  const a = S.an, src = a && (S.view === "plain" ? a.plain : a.enc);
+  const text = new Uint8Array(SIZE);                 /* runs of five or more printable bytes */
+  if (src && S.view === "plain") for (let i = 0, run = 0; i <= SIZE; i++) {
+    if (i < SIZE && src[i] >= 0x20 && src[i] < 0x7F) run++;
+    else { if (run >= 5) text.fill(1, i - run, i); run = 0; }
+  }
+  for (let i = 0; i < SIZE; i++) {
+    let r = 6, gg = 11, b = 21;
+    if (src) {
+      const v = src[i];
+      if (i >= TRAILER && i < TRAILER + 12 && S.view === "plain") { r = 255; gg = 74; b = 61; }
+      else if (v === 0) { r = 14; gg = 20; b = 36; }
+      else if (v === 0xFF) { r = 238; gg = 241; b = 248; }
+      else if (text[i]) { r = 247; gg = 154; b = 44; }
+      else { const k = 0.3 + 0.7 * v / 255; r = 67 * k; gg = 181 * k; b = 255 * k; }
+      if (S.written >= 0 && i >= S.written) { r = r * 0.16 + 5; gg = gg * 0.16 + 8; b = b * 0.16 + 14; }
+    }
+    d[i * 4] = r; d[i * 4 + 1] = gg; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  if (S.written >= 0 && S.written < SIZE) { g.fillStyle = "#f79a2c"; g.fillRect(0, Math.floor(S.written / 384), 384, 1); }
+}
+
+function renderShelves() {
+  const names = ["All", ...new Set(S.items.map(i => i.shelf))];
+  $("shelves").replaceChildren(...names.map(n => {
+    const count = n === "All" ? S.items.length : S.items.filter(i => i.shelf === n).length;
+    const b = el("button", { type: "button", textContent: n }, el("span", { className: "n", textContent: count }));
+    b.setAttribute("aria-pressed", S.shelf === n);
+    b.onclick = () => { S.shelf = n; renderShelves(); renderGrid(); };
+    return b;
+  }));
+}
+function renderGrid() {
+  const cards = S.items.filter(i => S.shelf === "All" || i.shelf === S.shelf).map(it => {
+    const cv = el("canvas", { className: "oled", width: 128, height: 32 });
+    drawOled(cv, it.oled);
+    const pct = Math.round(it.used * 100 / TRAILER);
+    const c = el("button", { type: "button", className: "card" }, cv,
+      el("h3", { textContent: it.name }), el("p", { textContent: it.line }),
+      el("span", { className: "foot" }, el("span", { className: "meter" }, el("i", { style: `width:${pct}%` })), el("span", { textContent: `${(it.used / 1024).toFixed(1)} KiB` })));
+    c.setAttribute("aria-pressed", S.sel === it);
+    c.onclick = () => select(it);
+    return c;
+  });
+  const drop = el("button", { type: "button", className: "card drop" },
+    el("h3", { textContent: "Your own file" }),
+    el("p", { textContent: "Drop a .bin here or click to choose one: a factory update file, the .cry.bin that make writes, or raw linker output. It is checked in your browser." }));
+  drop.onclick = () => $("file").click();
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) ownFile(e.dataTransfer.files[0]); };
+  $("grid").replaceChildren(...cards, drop);
+}
+
+async function sha256(bytes) {
+  if (!crypto.subtle) return null;
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), v => v.toString(16).padStart(2, "0")).join("");
+}
+
+async function ownFile(file) {
+  const raw = new Uint8Array(await file.arrayBuffer());
+  const it = { id: "own", name: file.name.replace(/\.bin$/i, ""), shelf: "Yours", kind: "own", line: "A file from your computer", about: "", oled: null, raw, source: null };
+  S.items = S.items.filter(i => i.id !== "own").concat(it);
+  S.shelf = "All"; renderShelves();
+  select(it);
+}
+
+async function select(it) {
+  if (S.busy) return;
+  S.sel = it; S.an = null; S.written = -1;
+  try { history.replaceState(null, "", "#" + it.id); } catch {}
+  renderGrid(); resetRun(); renderSel();
+  try {
+    let raw = it.raw || S.cache.get(it.id);
+    if (!raw && it.data) raw = Uint8Array.from(atob(it.data), c => c.charCodeAt(0));   /* a manifest with the images inside */
+    if (!raw) {
+      const r = await fetch("firmware/" + it.file);
+      if (!r.ok) throw new Error(`firmware/${it.file}: HTTP ${r.status}`);
+      raw = new Uint8Array(await r.arrayBuffer()); S.cache.set(it.id, raw);
+    }
+    if (S.sel !== it) return;
+    const an = analyse(raw);
+    const sum = await sha256(an.enc || raw);
+    if (S.sel !== it) return;
+    const twin = sum && S.items.find(i => i.sha256 === sum);
+    if (it.kind === "own") {
+      if (twin) { it.line = `The same bytes as ${twin.name} in the library`; it.model = twin.model; }
+      else if (an.model) it.line = `Factory firmware for the ${an.model === "m" ? "JT-4000M" : "JT-4000 Micro"}, by the name it shows at start-up`;
+      else if (an.ok) it.line = "Custom firmware, not one of the library builds";
+    } else if (sum) {
+      an.checks.push({ ok: sum === it.sha256, label: "Download", value: sum === it.sha256 ? "SHA-256 matches the manifest: " + sum.slice(0, 16) + "…" : "SHA-256 differs from the manifest: the file is damaged or out of date" });
+      an.ok = an.ok && sum === it.sha256;
+    }
+    an.sha = sum; S.an = an;
+    log(`${it.name}: ${an.ok ? "all checks pass" : "refused, see Checks"}${an.plain ? `, length ${hex(an.length, 5)}` : ""}`, an.ok ? "" : "bad");
+  } catch (e) {
+    S.an = { ok: false, plain: null, enc: null, checks: [{ ok: false, label: "Download", value: e.message }] };
+    log(e.message, "bad");
+  }
+  renderSel();
+}
+
+function renderSel() {
+  const it = S.sel, a = S.an;
+  $("sel-name").textContent = it ? it.name : "";
+  $("sel-line").textContent = it ? it.line : "";
+  $("sel-about").textContent = it ? it.about : "";
+  const model = a && a.model || it && it.model;
+  const meta = [];
+  if (a && a.plain) meta.push(`${a.used.toLocaleString("en")} of ${TRAILER.toLocaleString("en")} bytes used (${Math.round(a.used * 100 / TRAILER)}%)`);
+  if (it) meta.push(model ? `for the ${model === "m" ? "JT-4000M only" : "JT-4000 Micro only"}` : it.kind === "sdk" ? "runs on the Micro and the JT-4000M" : "");
+  $("sel-meta").replaceChildren(meta.filter(Boolean).join(" · "), ...(it && it.source ? [" · ", el("a", { href: `https://github.com/HelgeSverre/jt4000-sdk/tree/main/${it.source}`, textContent: "source and controls" })] : []));
+  if (!S.busy && S.running !== it) { drawOled($("oled"), it && it.oled); setStatus(it ? (it.picture === "simulator" ? `What ${it.name} draws, from the simulator.` : it.kind === "own" ? "No picture for your own file." : `No picture of ${it.name} yet: a name card.`) : ""); }
+  const rows = a ? a.checks : [];
+  $("checks").replaceChildren(...rows.map(c => el("li", {}, el("span", { className: "pill" + (c.ok ? "" : " bad"), textContent: c.ok ? "PASS" : "FAIL" }), el("span", {}, el("b", { textContent: c.label }), el("span", { className: "v", textContent: c.value })))));
+  $("checks-sum").textContent = a ? (a.ok ? `${rows.length} of ${rows.length} pass` : `${rows.filter(c => !c.ok).length} fail`) : "reading…";
+  if (a && a.plain) {
+    const used = a.used / 1024, free = (TRAILER - a.used) / 1024;
+    $("mem").replaceChildren(el("div", { className: "boot", style: "flex:32" }), el("div", { className: "code", style: `flex:${used}` }), el("div", { className: "free", style: `flex:${free}` }), el("div", { className: "trail", style: "flex:0.4" }));
+  } else $("mem").replaceChildren(el("div", { className: "boot", style: "flex:32" }), el("div", { className: "free", style: "flex:96" }));
+  drawMap();
+  const b = $("flash");
+  b.disabled = S.busy || !(a && a.ok);
+  b.textContent = !it ? "Flash" : a && !a.ok ? "Refused: see checks" : `Flash ${it.name} to the ${S.sim ? "simulated synth" : "synth"}`;
+}
+
+function setStatus(t) { $("status").textContent = t; }
+function step(k, s) { const li = $("steps").querySelector(`[data-k="${k}"]`); if (li) li.dataset.s = s; }
+function progress(off) {
+  const pct = off * 100 / SIZE;
+  $("bar").firstElementChild.style.width = pct + "%"; $("bar").setAttribute("aria-valuenow", Math.round(pct));
+  $("prog-a").textContent = hex(BASE + Math.min(off, SIZE - 1));
+  $("prog-b").textContent = `${off.toLocaleString("en")} / 98,304 bytes`;
+}
+function resetRun() {
+  for (const li of $("steps").children) li.dataset.s = "";
+  progress(0); $("verdict").textContent = ""; $("verdict").className = "verdict"; $("pick").hidden = true;
+  $("bench").dataset.state = S.running && S.running === S.sel ? "running" : "idle";
+}
+function setMode(sim) {
+  if (S.busy) return;
+  S.sim = sim || !serialOK;
+  $("mode-sim").setAttribute("aria-pressed", S.sim); $("mode-real").setAttribute("aria-pressed", !S.sim);
+  $("port").textContent = S.sim ? "simulated" : "not connected";
+  renderSel();
+}
+
+/* A click is needed before the browser shows its port list. Resolves with the chosen port. */
+function askForPort(text) {
+  return new Promise((resolve, reject) => {
+    const b = $("pick"); b.hidden = false; setStatus(text);
+    b.onclick = () => { b.hidden = true; navigator.serial.requestPort({ filters: PIDS.map(p => ({ usbVendorId: VID, usbProductId: p })) }).then(resolve, reject); };
+  });
+}
+const bootPorts = async () => (await navigator.serial.getPorts()).filter(p => { const i = p.getInfo(); return i.usbVendorId === VID && PIDS.includes(i.usbProductId); });
+const midiOut = access => [...access.outputs.values()].find(o => HINTS.some(h => (o.name || "").includes(h)));
+
+async function findRealPort() {
+  let ports = await bootPorts();
+  if (ports.length > 1) throw new Error(`${ports.length} JT-4000 bootloaders are connected. Leave only the one to flash plugged in.`);
+  if (ports.length) return ports[0];
+  let sent = false;
+  if (midiOK) {
+    try {
+      S.midi = await navigator.requestMIDIAccess({ sysex: true });
+      const out = midiOut(S.midi);
+      if (out) { log(`sending "restart into update mode" to ${out.name}`); out.send([...SYSEX, 0x02, 0xF7]); log(hexs([...SYSEX, 0x02, 0xF7]), "tx"); sent = true; }
+    } catch (e) { log("MIDI is not allowed here: " + e.message); }
+  }
+  step("find", "done"); step("update", "active"); $("bench").dataset.state = sent ? "update" : "idle";
+  if (sent) for (let i = 0; i < 30; i++) { await sleep(200); ports = await bootPorts(); if (ports.length) { await sleep(500); return ports[0]; } }
+  return askForPort(sent
+    ? "The synth restarted into update mode. Choose its port (JT-4000 MICRO BOOTLOADER) to let this page use it."
+    : "No running synth found over MIDI. Hold OSC + SETTINGS while switching it on (the button lights blink), then choose its port.");
+}
+
+async function confirmRunning(link) {
+  if (S.sim) { await sleep(600); return link.started ? "the simulated bootloader checked the image and started it" : null; }
+  const end = performance.now() + 8000;
+  while (performance.now() < end) {
+    if (S.midi) { const o = midiOut(S.midi); if (o) return `the synth is back as MIDI port "${o.name}"`; }
+    await sleep(300);
+  }
+  return (await bootPorts()).length ? "the bootloader has stopped answering; if no sound comes, switch the synth off and on" : "the bootloader has gone. No MIDI port was seen, which is normal for firmware without USB";
+}
+
+async function flash() {
+  const it = S.sel, a = S.an;
+  if (S.busy || !a || !a.ok) return;
+  S.busy = true; S.running = null; resetRun(); renderSel();
+  let link = null, stage = "looking for the synth", touched = false;
+  try {
+    step("find", "active");
+    if (S.sim) { link = new SimLink(); log("simulated synth: running firmware asked to restart into update mode"); step("find", "done"); step("update", "active"); $("bench").dataset.state = "update"; drawOled($("oled"), null); await sleep(700); }
+    else link = new SerialLink(await findRealPort());
+    step("find", "done");
+    stage = "opening the port";
+    const want = a.model || it.model;
+    if (want && link.pid && ({ micro: 0x127E, m: 0x12C8 })[want] !== link.pid) throw new Error(`this is factory firmware for the ${want === "m" ? "JT-4000M" : "JT-4000 Micro"}, and the synth is a ${PID_NAME[link.pid]}. Nothing was erased.`);
+    await link.open();
+    $("port").textContent = link.name; $("bench").dataset.state = "update"; drawOled($("oled"), null); setStatus("In update mode.");
+    step("update", "done"); step("ident", "active"); stage = "identifying the bootloader";
+    const boot = new Boot(link, log);
+    await boot.sync();
+    const chip = await boot.getId(), info = await boot.info();
+    if (hexs(chip) !== "01 04 21" || !/^BE_P0[0-9A-Z]{3}_BOOT/.test(info)) throw new Error(`this does not answer like a JT-4000 bootloader (chip id ${hexs(chip)}, info "${info}"). Nothing was erased.`);
+    log(`bootloader ${info}, chip id ${hexs(chip)}`, "ok");
+    step("ident", "done"); step("erase", "active"); stage = "erasing"; touched = true;
+    setStatus("Erasing the application area."); log("erasing pages 16 to 63");
+    await boot.erase();
+    step("erase", "done"); step("write", "active"); $("bench").dataset.state = "writing";
+    const t0 = performance.now();
+    for (let off = 0; off < SIZE; off += CHUNK) {
+      stage = `writing at ${hex(BASE + off)}`;
+      await boot.write(BASE + off, a.enc.subarray(off, off + CHUNK));
+      if (off % 1536 === 0) { S.written = off + CHUNK; progress(off + CHUNK); drawMap(); setStatus(`Writing ${hex(BASE + off)}.`); await new Promise(requestAnimationFrame); }
+    }
+    S.written = SIZE; progress(SIZE); drawMap();
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    log(`wrote 98,304 bytes in ${secs} s`, "ok");
+    step("write", "done"); step("start", "active"); stage = "starting the application";
+    await boot.go(); log("21 DE", "tx");
+    const back = await confirmRunning(link);
+    await link.close(); link = null;
+    if (!back) throw new Error("the application did not start: the synth is still in update mode. The image is written; switch the synth off and on, or flash again.");
+    step("start", "done"); S.running = it; S.written = -1; drawMap();
+    $("bench").dataset.state = "running"; drawOled($("oled"), it.oled);
+    $("port").textContent = S.sim ? "simulated" : "running";
+    setStatus(`${it.name} is running.`);
+    $("verdict").className = "verdict ok"; $("verdict").textContent = `Done in ${secs} s: ${back}.`;
+    log(`started: ${back}`, "ok");
+  } catch (e) {
+    for (const li of $("steps").children) if (li.dataset.s === "active") li.dataset.s = "fail";
+    const none = e.name === "NotFoundError";
+    const msg = none ? "No port was chosen. Nothing was changed."
+      : touched ? `The flash stopped while ${stage}: ${e.message}. The synth has no complete firmware now. This is recoverable: the bootloader is untouched and stays in update mode until a complete image is written. Switch the synth off and on, then flash again.`
+      : `Stopped while ${stage}: ${e.message}`;
+    $("verdict").className = "verdict bad"; $("verdict").textContent = msg; log(msg, "bad");
+    $("bench").dataset.state = touched ? "update" : "idle"; setStatus(touched ? "In update mode, waiting for a complete image." : "");
+    if (link) await link.close();
+  }
+  S.busy = false; $("pick").hidden = true; renderSel();
+}
+
+async function start() {
+  $("cap-serial").dataset.on = serialOK; $("cap-midi").dataset.on = midiOK;
+  $("mode-real").disabled = !serialOK;
+  if (!serialOK) $("mode-real").title = "This browser, or this frame, cannot reach USB serial devices. Chrome and Edge on a computer can.";
+  $("mode-real").onclick = () => setMode(false); $("mode-sim").onclick = () => setMode(true);
+  $("flash").onclick = flash;
+  $("file").onchange = e => { if (e.target.files[0]) ownFile(e.target.files[0]); e.target.value = ""; };
+  for (const v of ["plain", "enc"]) $("view-" + v).onclick = () => { S.view = v; $("view-plain").setAttribute("aria-pressed", v === "plain"); $("view-enc").setAttribute("aria-pressed", v === "enc"); drawMap(); };
+  $("map").onmousemove = e => {
+    const r = $("map").getBoundingClientRect(), x = Math.floor((e.clientX - r.left) * 384 / r.width), y = Math.floor((e.clientY - r.top) * 256 / r.height), i = y * 384 + x;
+    const src = S.an && (S.view === "plain" ? S.an.plain : S.an.enc);
+    if (src && i >= 0 && i < SIZE) { const v = src[i]; $("hover").textContent = `${hex(BASE + i)}  ${v.toString(16).toUpperCase().padStart(2, "0")}${v >= 0x20 && v < 0x7F ? ` '${String.fromCharCode(v)}'` : ""}`; }
+  };
+  $("map").onmouseleave = () => { $("hover").textContent = "one pixel per byte"; };
+  setMode(!serialOK);
+  log(serialOK ? "Web Serial is available: this page can flash a synth on USB." : "No Web Serial here, so the page flashes a simulated synth. Open it in Chrome or Edge on a computer to flash a real one.");
+  try {
+    const r = await fetch("firmware/manifest.json");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    S.items = (await r.json()).firmware;
+  } catch (e) {
+    $("note").hidden = false;
+    $("note").replaceChildren("The firmware library is not here (", el("code", { textContent: "firmware/manifest.json" }), `: ${e.message}). Build it with `, el("code", { textContent: "uv run web/build.py" }), " and serve this folder over http. Your own file still works.");
+  }
+  renderShelves(); renderGrid();
+  const first = S.items.find(i => i.id === location.hash.slice(1)) || S.items.find(i => i.id === "acid") || S.items[0];
+  if (first) select(first); else renderSel();
+}
+if (typeof document !== "undefined") start();
+</script>
+</body>
+</html>

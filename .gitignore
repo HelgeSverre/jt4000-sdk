@@ -28,3 +28,6 @@ docs/assets/demo.mp4
 # Device backups, early probe files
 dumps/
 probes/
+
+# The web flasher serves these; `uv run web/build.py` writes them at deploy time
+web/firmware/

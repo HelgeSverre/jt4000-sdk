@@ -1,0 +1,213 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
+"""Collect what the web flasher serves: every example firmware, the stock images and a
+manifest that describes them.
+
+    uv run web/build.py            # build the examples, copy stock from firmware/
+    uv run web/build.py --no-make  # use what is already in sdk/build
+
+Writes web/firmware/*.bin and web/firmware/manifest.json. Nothing in web/firmware is
+committed: a deploy runs this first. Stock firmware is Behringer's; it is fetched with
+tools/fwfetch.py when firmware/ does not hold it yet.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from fwcrypt import cbc_decrypt
+from fwpack import KEY, MARKER, SIZE, trailer
+
+OUT = ROOT / "web" / "firmware"
+SHOTS = ROOT / "docs" / "assets" / "shots"
+OLED = (
+    808,
+    348,
+    384,
+    96,
+)  # the display in a tools/panel.py picture: 128 x 32, three each
+
+# Which shelf each example sits on. An example that is not listed here is not served.
+SHELVES = {
+    "Instruments": ["drone", "choir", "strum", "wavetable", "trance", "speak", "spore", "bioswarm"],
+    "Grooveboxes": ["acid", "groove", "gatehouse"],
+    "FX and chaos": ["zapbox", "rungler", "override", "soundbox"],
+    "Games and demos": ["simon", "demo"],
+    "Starting points": ["tone", "hello", "panel"],
+}  # fmt: skip
+# One line for the examples the README lists together on its last row.
+SMALL = {
+    "tone": "A playable monosynth voice: one oscillator through the analog filter",
+    "hello": "The starting point for a new firmware: text on the display and USB",
+    "panel": "A panel explorer that shows the knobs, the key scan and the buttons",
+}
+
+
+def font() -> list[list[int]]:
+    rows = re.findall(
+        r"\{((?:\s*0x[0-9A-Fa-f]{2},?){8})\s*\}",
+        (ROOT / "sdk/third_party/font8x8_basic.h").read_text(),
+    )
+    return [[int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", r)] for r in rows]
+
+
+def pack_bits(px: list[int]) -> str:
+    """128 x 32 pixels, row by row, most significant bit first, as hex."""
+    out = bytearray(512)
+    for i, on in enumerate(px):
+        if on:
+            out[i >> 3] |= 0x80 >> (i & 7)
+    return out.hex()
+
+
+def frame_from_shot(name: str) -> str | None:
+    path = SHOTS / f"{name}.png"
+    if not path.is_file():
+        return None
+    im = Image.open(path).convert("RGB")
+    x0, y0, _, _ = OLED
+    px = []
+    for y in range(32):
+        for x in range(128):
+            _r, g, b = im.getpixel((x0 + x * 3 + 1, y0 + y * 3 + 1))
+            px.append(1 if b > 140 and g > 100 else 0)
+    return pack_bits(px)
+
+
+def frame_from_text(lines: list[str], glyphs: list[list[int]]) -> str:
+    px = [0] * (128 * 32)
+    top = (32 - 10 * len(lines) + 2) // 2
+    for n, text in enumerate(lines):
+        left = (128 - 8 * len(text)) // 2
+        for c, ch in enumerate(text[:16]):
+            for gy, bits in enumerate(glyphs[ord(ch) & 127]):
+                for gx in range(8):
+                    if bits >> gx & 1:
+                        px[(top + n * 10 + gy) * 128 + left + c * 8 + gx] = 1
+    return pack_bits(px)
+
+
+def readme_lines() -> dict[str, str]:
+    """The one-line descriptions from the table in the top README."""
+    out = {}
+    for m in re.finditer(
+        r"^\| `(\w+)` \| (.+?) \|$", (ROOT / "README.md").read_text(), re.MULTILINE
+    ):
+        out[m[1]] = m[2]
+    return out
+
+
+def about(name: str) -> str:
+    """The first paragraph of the example's README, or of the comment that opens main.c."""
+    ex = ROOT / "sdk" / "examples" / name
+    if (ex / "README.md").is_file():
+        body = (ex / "README.md").read_text().split("\n", 1)[1]
+        para = next(
+            (p for p in re.split(r"\n\s*\n", body) if p.strip() and not p.lstrip().startswith(("```", "!", "#", "|", "-"))),
+            "",
+        )  # fmt: skip
+    else:
+        m = re.match(r"/\*(.*?)\*/", (ex / "main.c").read_text(), re.DOTALL)
+        text = re.sub(r"^\s*\* ?", "", m[1] if m else "", flags=re.MULTILINE)
+        para = re.split(r"\n\s*\n", text.strip())[0]
+    para = re.sub(r"\*\*(.+?)\*\*", r"\1", " ".join(para.split()))
+    return re.sub(r"\s*\(`make[^)]*\)", "", para).replace("`", "")
+
+
+def describe(enc: bytes) -> dict:
+    plain = cbc_decrypt(KEY, enc)
+    length, _, marker = trailer(plain)
+    if len(enc) != SIZE or marker != MARKER:
+        sys.exit("error: not a packaged image")
+    end = max((i for i in range(length + 1) if plain[i]), default=0) + 1
+    return {"bytes": len(enc), "used": end, "sha256": hashlib.sha256(enc).hexdigest()}
+
+
+def stock_images() -> list[Path]:
+    src = ROOT / "firmware"
+    found = sorted(src.glob("JT-4000*_CRY*.bin"), reverse=True)
+    if not any(p.name.startswith("JT-4000_") for p in found):
+        subprocess.run(["uv", "run", "tools/fwfetch.py", "--all"], cwd=ROOT, check=True)
+        found = sorted(src.glob("JT-4000*_CRY*.bin"), reverse=True)
+    return found
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--no-make", action="store_true", help="do not rebuild the examples")
+    p.add_argument("--no-stock", action="store_true", help="leave the stock images out")
+    p.add_argument(
+        "--inline",
+        type=Path,
+        help="also write one manifest with the images inside it (base64), for hosts that "
+        "serve no .bin files",
+    )
+    a = p.parse_args()
+
+    shutil.rmtree(OUT, ignore_errors=True)
+    OUT.mkdir(parents=True)
+    glyphs, lines, items = font(), readme_lines() | SMALL, []
+
+    for shelf, names in SHELVES.items():
+        for name in names:
+            if not a.no_make:
+                subprocess.run(["make", "-s", "-C", "sdk", f"APP={name}"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)  # fmt: skip
+            enc = (ROOT / "sdk" / "build" / name / f"{name}.cry.bin").read_bytes()
+            (OUT / f"{name}.bin").write_bytes(enc)
+            shot = frame_from_shot(name)
+            items.append({
+                "id": name, "name": name, "shelf": shelf, "kind": "sdk", "model": None,
+                "file": f"{name}.bin", "line": lines.get(name, ""), "about": about(name),
+                "oled": shot or frame_from_text([name.upper()], glyphs),
+                "picture": "simulator" if shot else "name",
+                "source": f"sdk/examples/{name}",
+                **describe(enc),
+            })  # fmt: skip
+
+    for path in [] if a.no_stock else stock_images():
+        m = re.search(r"V(\d)(\d)(\d)", path.name)
+        version = ".".join(m.groups()) if m else "?"
+        is_m = path.name.startswith("JT-4000M")
+        enc = path.read_bytes()
+        (OUT / path.name).write_bytes(enc)
+        synth = "JT-4000M" if is_m else "JT-4000 Micro"
+        items.append({
+            "id": f"stock-{'m-' if is_m else ''}{version}", "name": f"stock {version}",
+            "shelf": "Stock", "kind": "stock", "model": "m" if is_m else "micro",
+            "file": path.name, "line": f"Behringer's factory firmware {version} for the {synth}",
+            "about": f"The firmware the {synth} ships with, as SynthTribe downloads it from Music "
+                     "Tribe's update server. Flash it to go back to the synth you bought. Your "
+                     "presets are kept in a separate memory chip and are not touched.",
+            "oled": frame_from_text(["JT-4000M" if is_m else "JT-4000 MICRO", f"V{version}"], glyphs),
+            "picture": "name", "source": None, "version": version,
+            **describe(enc),
+        })  # fmt: skip
+
+    if a.inline:
+        full = [
+            i | {"data": base64.b64encode((OUT / i["file"]).read_bytes()).decode()}
+            for i in items
+        ]
+        a.inline.write_text(json.dumps({"size": SIZE, "firmware": full}))
+    (OUT / "manifest.json").write_text(
+        json.dumps({"size": SIZE, "firmware": items}, indent=1)
+    )
+    print(f"wrote {len(items)} images and manifest.json to {OUT.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
