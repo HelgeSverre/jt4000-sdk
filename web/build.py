@@ -43,11 +43,10 @@ OLED = (
 
 # Which shelf each example sits on. An example that is not listed here is not served.
 SHELVES = {
-    "Instruments": ["drone", "choir", "strum", "wavetable", "trance", "speak", "spore", "bioswarm"],
-    "Grooveboxes": ["acid", "groove", "gatehouse"],
-    "FX and chaos": ["zapbox", "rungler", "override", "soundbox"],
-    "Games and demos": ["simon", "demo"],
-    "Starting points": ["tone", "hello", "panel"],
+    "Synths": ["drone", "choir", "strum", "wavetable", "trance", "spore", "bioswarm", "rungler", "zapbox"],
+    "Beats": ["acid", "groove", "gatehouse", "override"],
+    "Toys": ["speak", "simon", "soundbox", "demo"],
+    "Starters": ["tone", "hello", "panel"],
 }  # fmt: skip
 # One line for the examples the README lists together on its last row.
 SMALL = {
@@ -137,6 +136,35 @@ def describe(enc: bytes) -> dict:
     return {"bytes": len(enc), "used": end, "sha256": hashlib.sha256(enc).hexdigest()}
 
 
+HOST_SRC = [
+    "src/dsp.c",
+    "src/lpc.c",
+    "src/menu.c",
+    "src/oled.c",
+    "src/store.c",
+    "host/host.c",
+]
+HOST_API = ["start", "input", "midi", "display", "leds", "audio", "eeprom"]
+
+
+def wasm(name: str) -> str | None:
+    """The example's own source as WebAssembly, as `make host` builds it for the computer:
+    what "Play it here" runs. Needs zig (for its wasm32 C compiler and libc)."""
+    if not shutil.which("zig"):
+        return None
+    sdk = ROOT / "sdk"
+    exports = ",".join(f"--export=jt_host_{f}" for f in HOST_API) + ",--export=malloc"
+    cmd = [
+        "zig", "cc", "-target", "wasm32-wasi", "-mexec-model=reactor", "-O2", "-s",
+        "-DJT_HOST", "-Dmain=jt_firmware_main", "-Wall", "-Wextra", "-Wno-override-init",
+        "-Wno-initializer-overrides", "-Iinclude", *HOST_SRC,
+        *sorted(str(p.relative_to(sdk)) for p in (sdk / "examples" / name).glob("*.c")),
+        f"-Wl,{exports}", "-o", str(OUT / f"{name}.wasm"),
+    ]  # fmt: skip
+    subprocess.run(cmd, cwd=sdk, check=True)
+    return f"{name}.wasm"
+
+
 def stock_images() -> list[Path]:
     src = ROOT / "firmware"
     found = sorted(src.glob("JT-4000*_CRY*.bin"), reverse=True)
@@ -174,7 +202,7 @@ def main() -> None:
                 "file": f"{name}.bin", "line": lines.get(name, ""), "about": about(name),
                 "oled": shot or frame_from_text([name.upper()], glyphs),
                 "picture": "simulator" if shot else "name",
-                "source": f"sdk/examples/{name}",
+                "source": f"sdk/examples/{name}", "sim": wasm(name),
                 **describe(enc),
             })  # fmt: skip
 
@@ -193,7 +221,7 @@ def main() -> None:
                      "Tribe's update server. Flash it to go back to the synth you bought. Your "
                      "presets are kept in a separate memory chip and are not touched.",
             "oled": frame_from_text(["JT-4000M" if is_m else "JT-4000 MICRO", f"V{version}"], glyphs),
-            "picture": "name", "source": None, "version": version,
+            "picture": "name", "source": None, "sim": None, "version": version,
             **describe(enc),
         })  # fmt: skip
 

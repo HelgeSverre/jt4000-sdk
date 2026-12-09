@@ -9,22 +9,42 @@
  * What is not the real thing: the timing inside a block, USB, and the analog filter, which
  * is a digital stand-in here (jt_filter's two numbers drive a four-pole low-pass). Check
  * anything timing- or hardware-sensitive with tools/emu.py, which runs the real ARM binary.
+ *
+ * The same file builds for the browser (web/build.py, WebAssembly). There is one thread
+ * there: jt_delay_ms calls out to the page, which puts the firmware's stack aside
+ * (WebAssembly stack switching), renders sound with jt_host_audio and comes back when
+ * enough has been asked for. So the locks do nothing, and "the firmware is waiting" always
+ * holds when sound is rendered.
  */
-#include <pthread.h>
 #include <string.h>
-#include <time.h>
 
 #include "jt4000.h"
 #include "jt_dsp.h"
+
+#ifdef __wasm__
+typedef int pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER 0
+#define pthread_mutex_lock(m) ((void)(m))
+#define pthread_mutex_unlock(m) ((void)(m))
+__attribute__((import_module("env"), import_name("jt_web_sleep")))
+void jt_web_sleep(uint32_t blocks);         /* returns after this many 2 ms blocks of sound */
+#else
+#include <pthread.h>
+#include <time.h>
+#endif
 
 int jt_firmware_main(void);                 /* the firmware's main(), renamed by the build */
 extern uint8_t jt_oled_fb[JT_OLED_W * JT_OLED_H / 8];
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* the clock and the display */
 static pthread_mutex_t irq = PTHREAD_MUTEX_INITIALIZER;         /* stands in for "interrupts off" */
+#ifndef __wasm__
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
+#endif
 static uint64_t blocks;                     /* 2 ms each, counted as the host pulls sound */
+#ifndef __wasm__
 static bool waiting;                        /* the firmware is asleep in jt_delay_ms */
+#endif
 static bool strict = true;                  /* the sound waits for the firmware to catch up */
 static jt_audio_fn render;
 
@@ -58,6 +78,12 @@ void jt_midi_socket_init(void) {}
 int jt_board(void) { return JT_BOARD_MICRO; }
 void jt_poll_escape(void) {}
 
+#ifdef __wasm__
+void jt_delay_ms(uint32_t ms) {
+    uint32_t n = (ms + 1) / 2;
+    jt_web_sleep(n ? n : 1);
+}
+#else
 void jt_delay_ms(uint32_t ms) {
     pthread_mutex_lock(&lock);
     uint64_t until = blocks + (ms + 1) / 2;
@@ -70,6 +96,7 @@ void jt_delay_ms(uint32_t ms) {
     waiting = false;
     pthread_mutex_unlock(&lock);
 }
+#endif
 
 static void stop_here(void) {               /* a reset on the synth: here the firmware just stops */
     for (;;) jt_delay_ms(1000);
@@ -145,6 +172,9 @@ void jt_midi_send(uint8_t status, uint8_t d1, uint8_t d2) { (void)status; (void)
 void jt_midi_send_sysex(const uint8_t *msg, int n) { (void)msg; (void)n; }
 
 /* ---- what the window calls ---- */
+#ifdef __wasm__
+void jt_host_start(void) { jt_firmware_main(); }      /* the page calls this on a stack of its own */
+#else
 static void *run(void *arg) {
     (void)arg;
     jt_firmware_main();
@@ -156,6 +186,7 @@ void jt_host_start(void) {
     pthread_create(&thread, 0, run, 0);
     pthread_detach(thread);
 }
+#endif
 
 /* strict: sound waits for the firmware to finish its turn (for rendering to a file).
  * Not strict: it waits a millisecond at most (for playing live). */
@@ -226,6 +257,7 @@ void jt_host_audio(int16_t *out, int frames) {
     static int have, at;
     for (int i = 0; i < frames; i++) {
         if (at >= have) {
+#ifndef __wasm__
             pthread_mutex_lock(&lock);
             if (strict) {
                 while (!waiting) pthread_cond_wait(&moved, &lock);
@@ -237,6 +269,7 @@ void jt_host_audio(int16_t *out, int frames) {
                 pthread_cond_timedwait(&moved, &lock, &until);
             }
             pthread_mutex_unlock(&lock);
+#endif
 
             memset(block, 0, sizeof block);
             pthread_mutex_lock(&irq);
@@ -249,8 +282,10 @@ void jt_host_audio(int16_t *out, int frames) {
 
             pthread_mutex_lock(&lock);
             blocks++;
+#ifndef __wasm__
             waiting = false;
             pthread_cond_broadcast(&moved);
+#endif
             pthread_mutex_unlock(&lock);
         }
         out[i] = block[at++];

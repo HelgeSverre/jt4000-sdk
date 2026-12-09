@@ -111,6 +111,17 @@ The window runs the firmware's real code on simulated hardware: the analog filte
 approximation and there is no USB. `just sim <name>` runs the actual ARM binary, slowly and
 without a window; use it to prove that a build runs. Judge sound on the synth.
 
+## In the browser
+
+<https://jt4000.vercel.app> has the example firmwares and the stock images ready to flash,
+with no tools to install. It checks an image the way the bootloader will, writes it over USB
+(Chrome or Edge on a computer; they have Web Serial) and runs the examples in the page with
+sound, a live display and playable controls. Your own `.bin` can be dropped in.
+
+It is the folder `web/`: one HTML page and two scripts. `just web` builds what it serves
+(every example as an update file and as WebAssembly, plus the stock images) and serves it
+on `localhost:8000`; `just web-deploy` puts it on Vercel. Needs `bun` and `zig`.
+
 ## A firmware in twenty lines
 
 ```c
@@ -185,6 +196,7 @@ firmware, with `uv run tools/sysex.py dump presets -o dumps/all-presets.syx`.
 | `tools/` | `fwfetch.py` (download stock firmware), `flash.py` (flasher), `fwpack.py` (packaging, encryption), `emu.py` (simulator), `sysex.py` (talk to stock firmware), `riff.py` (MIDI file to riff for `examples/trance`), `lpcwords.py` (word list to LPC speech), `panel.py` (the synth in a window) |
 | `docs/` | `HARDWARE.md` (pins, parts), `BOOTLOADER.md` (start-up rules, update protocol), `FIRMWARE.md` (image format, encryption), `SYSEX.md`, `FIRMWARE-MAP.md` (stock firmware internals, preset format, EEPROM layout, CC map), `VERSIONS.md`, `ROADMAP.md`, `PRIOR-WORK.md`, `ideas/` (firmware concepts), `assets/` (header, video poster, `shots/` pictures from `panel.py`) |
 | `firmware/` | Empty until you run `tools/fwfetch.py` (`--all --decrypt` for every version, decrypted, as the Ghidra scripts expect) |
+| `web/` | The browser flasher and simulator: `index.html`, `sim-worker.js`, `sim-worklet.js`, and `build.py`, which fills `web/firmware/` |
 | `ghidra/` | Scripts and named symbols for reading the stock firmware |
 | `AGENTS.md` | Working rules for AI coding agents |
 

@@ -1,5 +1,6 @@
 # JT-4000 custom firmware SDK. Apps are the folders in sdk/examples.
-# Needs: arm-none-eabi-gcc, uv; ffmpeg for videos; the `speak` command to change word banks.
+# Needs: arm-none-eabi-gcc, uv; ffmpeg for videos; the `speak` command to change word banks;
+# bun and zig for the web flasher.
 
 uv := "uv"
 panel := "uv run --with pygame-ce --with sounddevice --with numpy tools/panel.py"
@@ -80,7 +81,12 @@ web-build *args:
 # Build and serve the web flasher on localhost:8000 (Web Serial needs https or localhost)
 [group('web')]
 web: web-build
-    {{ uv }} run python -m http.server 8000 --directory web
+    bunx serve web -l 8000
+
+# Build and deploy the web flasher to Vercel (production)
+[group('web')]
+web-deploy: web-build
+    cd web && vercel deploy --prod --yes
 
 # === Words ===
 

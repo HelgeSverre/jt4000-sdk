@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JT-4000 Firmware Flasher</title>
-<meta name="claude:search" content="A web flasher and firmware checker for the Behringer JT-4000 Micro synthesizer. Pick one of the example firmwares or a stock image from a library, see every check the bootloader will make and a map of all 98,304 bytes, then write it to the synth over USB, or to a simulated synth. Dark page drawn after the synth's blue panel with orange lettering and a pixel display.">
+<meta name="claude:search" content="A web flasher and firmware checker for the Behringer JT-4000 Micro synthesizer. Pick one of the example firmwares or a stock image from a library, see every check the bootloader will make and a map of all 98,304 bytes, then write it to the synth over USB, or to a simulated synth. The example firmwares also run in the page, with sound, a live display and playable keys, buttons and knobs. Dark page drawn after the synth's blue panel with orange lettering and a pixel display.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -65,20 +65,20 @@ canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 .cap[data-on="false"] { border-color: var(--bad); color: var(--bad); }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 28px; align-items: start; }
-@media (max-width: 1040px) { .layout { grid-template-columns: minmax(0, 1fr); } .bench { order: -1; position: static !important; max-height: none !important; } }
+@media (max-width: 1040px) { .layout { grid-template-columns: minmax(0, 1fr); } .bench { order: -1; } }
 
 /* ---------- library ---------- */
 .shelves { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.shelves button { border: 1.5px solid #fff3; background: none; border-radius: 8px; padding: 7px 12px; font: 700 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+.shelves button { flex: none; white-space: nowrap; border: 1.5px solid #fff3; background: none; border-radius: 8px; padding: 7px 12px; font: 700 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
 .shelves button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--ink); }
 .shelves .n { opacity: 0.6; margin-left: 5px; font-family: var(--mono); font-weight: 500; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 12px; }
 .card {
   display: flex; flex-direction: column; gap: 9px; text-align: left; padding: 10px 10px 12px;
-  background: var(--key); border: 1.5px solid #ffffffb0; border-radius: 10px; min-width: 0;
+  background: var(--key); border: 1.5px solid #ffffff55; border-radius: 10px; min-width: 0;
   transition: transform 0.12s ease, border-color 0.12s ease;
 }
-.card:hover { transform: translateY(-2px); border-color: #fff; }
+.card:hover { transform: translateY(-2px); border-color: #ffffffb0; }
 .card[aria-pressed="true"] { border-color: var(--legend); box-shadow: 0 0 0 2px var(--legend); }
 .card .oled { width: 100%; aspect-ratio: 4 / 1; background: var(--glass); border-radius: 4px; }
 .card h3 { margin: 0; font: 800 16px/1.1 var(--display); font-stretch: 108%; letter-spacing: 0.06em; text-transform: uppercase; color: var(--legend); overflow-wrap: anywhere; }
@@ -86,14 +86,22 @@ canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 .card .foot { margin-top: auto; display: flex; align-items: center; gap: 8px; font: 500 11px/1 var(--mono); color: var(--soft); }
 .meter { flex: 1; height: 5px; background: #ffffff1f; border-radius: 3px; overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--pixel); }
-.card.drop { border-style: dashed; justify-content: center; align-items: flex-start; min-height: 150px; }
+.card.stock { background: var(--panel); border-color: var(--ink); }
+.card.stock:hover { border-color: var(--paper); }
+.card.stock[aria-pressed="true"] { border-color: var(--legend); }
+.card.stock h3 { color: var(--paper); }
+.card.stock .meter { background: #15192780; }
+.card.stock .meter i { background: var(--legend); }
+.shelf-head { margin: 34px 0 4px; font: 900 20px/1 var(--display); font-stretch: 110%; letter-spacing: 0.06em; text-transform: uppercase; color: var(--paper); }
+.shelf-sub { margin: 0 0 14px; font-size: 13px; color: var(--soft); }
+.card.drop { background: var(--case-2); border-style: dashed; border-color: #ffffff40; justify-content: center; align-items: flex-start; min-height: 150px; }
+.card.drop h3 { color: var(--paper); }
 .card.drop.over { border-color: var(--legend); background: #f79a2c1a; }
 .note { border: 1.5px solid #fff3; border-radius: 10px; padding: 14px 16px; color: var(--soft); margin-bottom: 14px; }
 .note code { font-family: var(--mono); color: var(--paper); }
 
 /* ---------- bench: the panel slab ---------- */
 .bench {
-  position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto;
   background: var(--panel); border-radius: 22px; padding: 26px 20px 20px;
   box-shadow: 0 0 0 8px var(--case-2);
   display: flex; flex-direction: column; gap: 26px;
@@ -110,10 +118,37 @@ canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 .bezel { background: var(--glass); border-radius: 6px; padding: 12px 10px; }
 #oled { width: 100%; aspect-ratio: 4 / 1; }
 .leds { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.led { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 800 10px/1 var(--display); letter-spacing: 0.08em; color: var(--legend); }
+.led { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 800 10px/1 var(--display); letter-spacing: 0.08em; color: var(--legend); background: none; border: 0; padding: 2px 0; touch-action: none; }
+.led:disabled { cursor: default; }
+.led[data-lit="1"] i { background: radial-gradient(circle at 35% 30%, #ffb0a8, var(--led) 60%); box-shadow: 0 0 14px var(--led); }
+.led[data-held="1"] i { transform: translateY(1px) scale(0.94); border-color: var(--paper); }
+.knobs { display: grid; grid-template-columns: auto 1fr 1fr; gap: 10px 18px; align-items: end; }
+.knobs label, .knobs .lab { display: flex; flex-direction: column; gap: 5px; font: 800 10px/1 var(--display); letter-spacing: 0.08em; color: var(--legend); min-width: 0; }
+.knobs input[type="range"] { width: 100%; accent-color: var(--legend); margin: 0; height: 24px; }
+.enc { display: flex; gap: 4px; }
+.enc button { width: 34px; height: 30px; border-radius: 8px; border: 2px solid var(--ink); background: #5a689c; color: var(--paper); font: 800 13px/1 var(--display); padding: 0; touch-action: none; }
+.enc button[data-held="1"] { background: var(--legend); color: var(--ink); }
+.kbd { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 92px; background: var(--key); padding: 5px; border-radius: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.kbd .k { border: 1.5px solid #ffffffc0; border-radius: 3px; background: var(--key); }
+.kbd .k.sharp { position: absolute; top: 5px; height: 56%; width: 6.4%; transform: translateX(-50%); background-image: repeating-linear-gradient(45deg, #fff8 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, #fff8 0 1px, transparent 1px 5px); }
+.kbd .k[data-on="1"] { background-color: var(--pixel); border-color: var(--pixel); }
+.play { display: flex; flex-direction: column; gap: 14px; }
+.play[data-on="0"] .knobs, .play[data-on="0"] .kbd { opacity: 0.4; pointer-events: none; }
+.power { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.power .btn { padding: 10px 14px; font-size: 13px; }
+.link { background: none; border: 0; padding: 4px 0; font: 700 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); text-decoration: underline; text-underline-offset: 3px; }
+.link::after { content: " \25B8"; }
+.link[aria-expanded="true"]::after { content: " \25BE"; }
+.hint { border-top: 2px solid #15192760; padding-top: 12px; }
+.hint p { margin: 10px 0 0; font-size: 12px; color: var(--soft); }
+.keymap { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; align-items: center; }
+.keymap dt { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.keymap dt span { font-size: 11px; color: var(--soft); margin: 0 2px; }
+.keymap dd { margin: 0; font: 700 11px/1.2 var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: var(--paper); }
+kbd { font: 600 11px/1 var(--mono); min-width: 20px; text-align: center; padding: 4px 5px; border-radius: 4px; background: var(--ink); color: var(--paper); box-shadow: 0 2px 0 #0a0d16; }
+.chip { font: 600 10px/1 var(--mono); padding: 3px 5px; border-radius: 4px; background: var(--legend); color: var(--ink); }
 .led i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #8492c4, #5a689c 60%, #3c4670); border: 2px solid var(--ink); }
 .bench[data-state="update"] .led i, .bench[data-state="writing"] .led i { animation: blink 0.7s steps(2, jump-none) infinite; }
-.bench[data-state="running"] .led:first-child i { background: radial-gradient(circle at 35% 30%, #ffb0a8, var(--led) 60%); box-shadow: 0 0 14px var(--led); }
 @keyframes blink { 50% { background: radial-gradient(circle at 35% 30%, #ffb0a8, var(--led) 60%); box-shadow: 0 0 12px var(--led); } }
 @media (prefers-reduced-motion: reduce) { .bench .led i { animation: none !important; } .card { transition: none; } }
 .status { margin: 0; font-size: 13px; color: var(--soft); min-height: 1.5em; }
@@ -167,7 +202,6 @@ canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 #log { margin: 0; height: 170px; overflow: auto; background: var(--glass); border-radius: 6px; padding: 10px 12px; font: 400 12px/1.5 var(--mono); color: #b9c6e4; white-space: pre-wrap; overflow-wrap: anywhere; }
 #log .tx { color: var(--legend); } #log .rx { color: var(--pixel); } #log .ok { color: var(--ok); } #log .bad { color: var(--bad); }
 
-footer { margin-top: 32px; font-size: 13px; color: #a3a8b8; max-width: 90ch; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>
 </head>
@@ -193,6 +227,11 @@ footer { margin-top: 32px; font-size: 13px; color: #a3a8b8; max-width: 90ch; }
       <div class="note" id="note" hidden></div>
       <div class="shelves" id="shelves" role="group" aria-label="Shelves"></div>
       <div class="grid" id="grid"></div>
+      <section id="stock-box" hidden>
+        <h2 class="shelf-head">Stock firmware</h2>
+        <p class="shelf-sub">Behringer's factory images, to go back to the synth you bought. Your presets are kept.</p>
+        <div class="grid" id="stock"></div>
+      </section>
       <input type="file" id="file" class="sr" accept=".bin,application/octet-stream" tabindex="-1">
     </main>
 
@@ -201,11 +240,40 @@ footer { margin-top: 32px; font-size: 13px; color: #a3a8b8; max-width: 90ch; }
         <span class="tab">Synth</span>
         <span class="tab right" id="port">not connected</span>
         <div class="bezel"><canvas id="oled" width="128" height="32" aria-label="The synth's display"></canvas></div>
-        <div class="leds" aria-hidden="true">
-          <div class="led"><i></i>OSC</div><div class="led"><i></i>LFO</div><div class="led"><i></i>FILTER</div>
-          <div class="led"><i></i>AMP</div><div class="led"><i></i>ARP</div><div class="led"><i></i>SETTINGS</div>
+        <div class="play" id="play" data-on="0">
+          <div class="knobs">
+            <div class="lab">SELECT
+              <span class="enc" id="enc">
+                <button type="button" data-turn="-8" aria-label="Turn SELECT left" disabled>&#9664;</button>
+                <button type="button" data-push="1" aria-label="Press SELECT" disabled>&#9679;</button>
+                <button type="button" data-turn="8" aria-label="Turn SELECT right" disabled>&#9654;</button>
+              </span>
+            </div>
+            <label for="cutoff">CUTOFF<input type="range" id="cutoff" min="0" max="4095" value="4095" disabled></label>
+            <label for="reso">RESO<input type="range" id="reso" min="0" max="4095" value="0" disabled></label>
+          </div>
+          <div class="leds" id="leds">
+            <button type="button" class="led" data-b="osc" disabled><i></i>OSC</button><button type="button" class="led" data-b="lfo" disabled><i></i>LFO</button><button type="button" class="led" data-b="filter" disabled><i></i>FILTER</button>
+            <button type="button" class="led" data-b="amp" disabled><i></i>AMP</button><button type="button" class="led" data-b="arp" disabled><i></i>ARP</button><button type="button" class="led" data-b="settings" disabled><i></i>SETTINGS</button>
+          </div>
+          <div class="kbd" id="kbd" aria-label="The 16 touch keys"></div>
         </div>
-        <p class="status" id="status"></p>
+        <div class="power">
+          <button type="button" class="btn alt" id="power" disabled>Play it here</button>
+          <button type="button" class="link" id="how" aria-expanded="false" aria-controls="hint" hidden>Instructions</button>
+          <p class="status" id="status"></p>
+        </div>
+        <div class="hint" id="hint" hidden>
+          <dl class="keymap">
+            <dt><kbd>1</kbd><span>to</span><kbd>6</kbd></dt><dd>The six buttons</dd>
+            <dt><kbd>Space</kbd></dt><dd>Press SELECT</dd>
+            <dt><kbd>&larr;</kbd><kbd>&rarr;</kbd></dt><dd>Turn SELECT</dd>
+            <dt><kbd>D</kbd><kbd>F</kbd><kbd>H</kbd><kbd>J</kbd><kbd>K</kbd><kbd>;</kbd></dt><dd>Touch keys, sharps</dd>
+            <dt><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd><kbd>B</kbd><kbd>N</kbd><kbd>M</kbd><kbd>,</kbd><kbd>.</kbd><kbd>/</kbd></dt><dd>Touch keys, naturals</dd>
+            <dt><kbd>Shift</kbd><span>+ click</span></dt><dd>Keep a button held</dd>
+          </dl>
+          <p>The analog filter is a digital stand-in here.</p>
+        </div>
       </section>
 
       <section class="frame sel">
@@ -265,11 +333,6 @@ footer { margin-top: 32px; font-size: 13px; color: #a3a8b8; max-width: 90ch; }
     </aside>
   </div>
 
-  <footer>
-    Unofficial. Not affiliated with or endorsed by Behringer or Music Tribe. Flashing never touches the bootloader in the
-    first 32 KiB of flash; a broken firmware is recovered by holding OSC + SETTINGS while switching the synth on.
-    The synth is reached with Web Serial, which Chrome and Edge on a computer have. Nothing leaves your browser.
-  </footer>
 </div>
 
 <script>
@@ -501,7 +564,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const serialOK = "serial" in navigator && (document.featurePolicy ? document.featurePolicy.allowsFeature("serial") : true);
 const midiOK = "requestMIDIAccess" in navigator && (document.featurePolicy ? document.featurePolicy.allowsFeature("midi") : true);
-const S = { items: [], shelf: "All", sel: null, an: null, view: "plain", written: -1, busy: false, sim: !serialOK, cache: new Map(), running: null };
+const S = { items: [], shelf: "All", sel: null, an: null, view: "plain", written: -1, busy: false, sim: !serialOK, cache: new Map(), running: null, sim1: null, eeprom: null };
 
 function log(text, cls = "") {
   const t = new Date().toTimeString().slice(0, 8);
@@ -516,6 +579,112 @@ function drawOled(cv, hexBits) {
     d.set(on ? [67, 181, 255, 255] : [6, 11, 21, 255], i * 4);
   }
   g.putImageData(im, 0, 0);
+}
+
+function drawPixels(cv, px) {
+  const g = cv.getContext("2d"), im = g.createImageData(128, 32), d = im.data;
+  for (let i = 0; i < 4096; i++) d.set(px[i] ? [67, 181, 255, 255] : [6, 11, 21, 255], i * 4);
+  g.putImageData(im, 0, 0);
+}
+
+/* ===== the firmware running in the page (sim-worker.js, sim-worklet.js) ===== */
+const playOK = typeof WebAssembly === "object" && typeof WebAssembly.Suspending === "function" && typeof AudioWorkletNode === "function" && typeof Worker === "function";
+const P = { held: new Set(), latched: new Set(), touch: new Map(), typed: new Set(), enc: 0 };
+const KEY_BITS = { lfo: 1, filter: 2, amp: 4, arp: 8, select: 0x20 };
+const WHITE = [0, 1, 3, 5, 6, 8, 10, 12, 13, 15], SHARP = { 2: 1, 4: 2, 7: 4, 9: 5, 11: 6, 14: 8 };
+const TYPE_KEY = { z: 0, x: 1, c: 3, v: 5, b: 6, n: 8, m: 10, ",": 12, ".": 13, "/": 15, d: 2, f: 4, h: 7, j: 9, k: 11, ";": 14 };
+const TYPE_BTN = { 1: "osc", 2: "lfo", 3: "filter", 4: "amp", 5: "arp", 6: "settings", " ": "select" };
+
+function pushInput() {
+  const held = new Set([...P.held, ...P.latched]), keys = new Set([...P.touch.values(), ...P.typed]);
+  for (const b of $("leds").children) b.dataset.held = held.has(b.dataset.b) ? 1 : 0;
+  $("enc").children[1].dataset.held = held.has("select") ? 1 : 0;
+  for (const k of $("kbd").children) k.dataset.on = keys.has(+k.dataset.k) ? 1 : 0;
+  if (!S.sim1) return;
+  let kb = 0, kbits = 0;
+  for (const k of keys) kb |= 0x8000 >> k;
+  for (const [name, bit] of Object.entries(KEY_BITS)) if (held.has(name)) kbits |= bit;
+  S.sim1.worker.postMessage({ input: [(held.has("osc") ? 1 : 0) | (held.has("settings") ? 2 : 0), kbits, kb, +$("cutoff").value, +$("reso").value, P.enc] });
+}
+function hold(name, down, shift) {
+  if (down && shift) { P.latched.has(name) ? P.latched.delete(name) : P.latched.add(name); }
+  else if (down) P.held.add(name); else P.held.delete(name);
+  pushInput();
+}
+function buildPlay() {
+  const kbd = $("kbd");
+  kbd.replaceChildren(
+    ...WHITE.map(k => { const e = el("span", { className: "k" }); e.dataset.k = k; return e; }),
+    ...Object.entries(SHARP).map(([k, w]) => { const e = el("span", { className: "k sharp", style: `left:${(w + 1) * 10}%` }); e.dataset.k = k; return e; }));
+  const keyAt = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.parentElement === kbd ? +t.dataset.k : null; };
+  const move = e => { const k = keyAt(e); if (k === null) P.touch.delete(e.pointerId); else P.touch.set(e.pointerId, k); pushInput(); };
+  kbd.onpointerdown = e => { kbd.setPointerCapture(e.pointerId); move(e); };
+  kbd.onpointermove = e => { if (P.touch.has(e.pointerId) || e.buttons) move(e); };
+  kbd.onpointerup = kbd.onpointercancel = e => { P.touch.delete(e.pointerId); pushInput(); };
+  for (const b of $("leds").children) {
+    b.onpointerdown = e => hold(b.dataset.b, true, e.shiftKey);
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => hold(b.dataset.b, false);
+  }
+  for (const b of $("enc").children) {
+    if (b.dataset.turn) b.onclick = () => { P.enc += +b.dataset.turn; pushInput(); };
+    else { b.onpointerdown = e => hold("select", true, e.shiftKey); b.onpointerup = b.onpointerleave = b.onpointercancel = () => hold("select", false); }
+  }
+  $("enc").onwheel = e => { if (!S.sim1) return; e.preventDefault(); P.enc += e.deltaY < 0 ? 8 : -8; pushInput(); };
+  $("cutoff").oninput = $("reso").oninput = pushInput;
+  const typing = (e, down) => {
+    if (!S.sim1 || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range") return;
+    const ch = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (ch in TYPE_BTN) { if (!e.repeat) hold(TYPE_BTN[ch], down, e.shiftKey); }
+    else if (ch in TYPE_KEY) { down ? P.typed.add(TYPE_KEY[ch]) : P.typed.delete(TYPE_KEY[ch]); pushInput(); }
+    else if (down && (ch === "ArrowLeft" || ch === "ArrowRight") && e.target.type !== "range") { P.enc += ch === "ArrowRight" ? 8 : -8; pushInput(); }
+    else return;
+    e.preventDefault();
+  };
+  addEventListener("keydown", e => typing(e, true)); addEventListener("keyup", e => typing(e, false));
+  $("power").onclick = () => S.sim1 ? powerOff() : powerOn();
+  $("how").onclick = () => { const open = $("hint").hidden; $("hint").hidden = !open; $("how").setAttribute("aria-expanded", open); };
+}
+function playable(on) {
+  $("play").dataset.on = on ? 1 : 0; $("how").hidden = !on;
+  if (!on) { $("hint").hidden = true; $("how").setAttribute("aria-expanded", false); }
+  for (const b of $("play").querySelectorAll("button, input")) b.disabled = !on;
+  if (!on) { for (const b of $("leds").children) b.dataset.lit = 0; P.held.clear(); P.latched.clear(); P.touch.clear(); P.typed.clear(); pushInput(); }
+}
+async function powerOn() {
+  const it = S.sel;
+  if (S.busy || S.sim1 || !it || !it.sim) return;
+  const ctx = new AudioContext({ sampleRate: 32000 });
+  const sim = S.sim1 = { ctx, worker: new Worker("sim-worker.js"), it };
+  renderSel(); setStatus(`Starting ${it.name}…`);
+  try {
+    const [wasm] = await Promise.all([fetch("firmware/" + it.sim).then(r => { if (!r.ok) throw new Error(`firmware/${it.sim}: HTTP ${r.status}`); return r.arrayBuffer(); }), ctx.audioWorklet.addModule("sim-worklet.js")]);
+    if (S.sim1 !== sim) return;
+    const node = new AudioWorkletNode(ctx, "jt-out", { numberOfInputs: 0, outputChannelCount: [1] }), ch = new MessageChannel();
+    node.connect(ctx.destination);
+    sim.worker.onmessage = e => {
+      if (S.sim1 !== sim) return;
+      const m = e.data;
+      if (m.px) { drawPixels($("oled"), m.px); [...$("leds").children].forEach((b, i) => { b.dataset.lit = m.leds >> i & 1; }); }
+      if (m.dead) { log(`${it.name} stopped in the page: ${m.dead}`, "bad"); powerOff(); setStatus(`${it.name} stopped: ${m.dead}`); }
+    };
+    sim.worker.onerror = e => { log("simulator: " + e.message, "bad"); powerOff(); };
+    node.port.postMessage({ port: ch.port1 }, [ch.port1]);
+    sim.worker.postMessage({ start: wasm, port: ch.port2, eeprom: S.eeprom }, [ch.port2]);
+    P.enc = 0; playable(true); pushInput();
+    $("port").textContent = "in the page"; $("bench").dataset.state = "play";
+    setStatus("");
+    log(`${it.name}: running as WebAssembly (${(wasm.byteLength / 1024).toFixed(1)} KiB), ${ctx.sampleRate} Hz`, "ok");
+  } catch (e) { log("simulator: " + e.message, "bad"); powerOff(); setStatus("Could not start it here: " + e.message); }
+}
+function powerOff() {
+  const sim = S.sim1;
+  if (!sim) return;
+  S.sim1 = null;
+  sim.worker.addEventListener("message", e => { if (e.data.eeprom) { S.eeprom = e.data.eeprom; sim.worker.terminate(); } });
+  sim.worker.postMessage({ stop: true }); setTimeout(() => sim.worker.terminate(), 500);
+  sim.ctx.close().catch(() => {});
+  playable(false); $("port").textContent = S.sim ? "simulated" : "not connected";
+  if (!S.busy) { $("bench").dataset.state = "idle"; renderSel(); }
 }
 
 function drawMap() {
@@ -544,9 +713,10 @@ function drawMap() {
 }
 
 function renderShelves() {
-  const names = ["All", ...new Set(S.items.map(i => i.shelf))];
+  const mine = S.items.filter(i => i.kind !== "stock");
+  const names = ["All", ...new Set(mine.map(i => i.shelf))];
   $("shelves").replaceChildren(...names.map(n => {
-    const count = n === "All" ? S.items.length : S.items.filter(i => i.shelf === n).length;
+    const count = n === "All" ? mine.length : mine.filter(i => i.shelf === n).length;
     const b = el("button", { type: "button", textContent: n }, el("span", { className: "n", textContent: count }));
     b.setAttribute("aria-pressed", S.shelf === n);
     b.onclick = () => { S.shelf = n; renderShelves(); renderGrid(); };
@@ -554,17 +724,21 @@ function renderShelves() {
   }));
 }
 function renderGrid() {
-  const cards = S.items.filter(i => S.shelf === "All" || i.shelf === S.shelf).map(it => {
+  const card = it => {
     const cv = el("canvas", { className: "oled", width: 128, height: 32 });
     drawOled(cv, it.oled);
     const pct = Math.round(it.used * 100 / TRAILER);
-    const c = el("button", { type: "button", className: "card" }, cv,
+    const c = el("button", { type: "button", className: it.kind === "stock" ? "card stock" : "card" }, cv,
       el("h3", { textContent: it.name }), el("p", { textContent: it.line }),
-      el("span", { className: "foot" }, el("span", { className: "meter" }, el("i", { style: `width:${pct}%` })), el("span", { textContent: `${(it.used / 1024).toFixed(1)} KiB` })));
+      el("span", { className: "foot" }, el("span", { className: "meter" }, el("i", { style: `width:${pct}%` })), el("span", { textContent: `${(it.used / 1024).toFixed(1)} KiB` }), ...(it.sim && playOK ? [el("span", { className: "chip", textContent: "PLAY" })] : [])));
     c.setAttribute("aria-pressed", S.sel === it);
     c.onclick = () => select(it);
     return c;
-  });
+  };
+  const cards = S.items.filter(i => i.kind !== "stock" && (S.shelf === "All" || i.shelf === S.shelf)).map(card);
+  const stock = S.items.filter(i => i.kind === "stock");
+  $("stock-box").hidden = !stock.length;
+  $("stock").replaceChildren(...stock.map(card));
   const drop = el("button", { type: "button", className: "card drop" },
     el("h3", { textContent: "Your own file" }),
     el("p", { textContent: "Drop a .bin here or click to choose one: a factory update file, the .cry.bin that make writes, or raw linker output. It is checked in your browser." }));
@@ -572,7 +746,7 @@ function renderGrid() {
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) ownFile(e.dataTransfer.files[0]); };
-  $("grid").replaceChildren(...cards, drop);
+  $("grid").replaceChildren(drop, ...cards);
 }
 
 async function sha256(bytes) {
@@ -590,6 +764,7 @@ async function ownFile(file) {
 
 async function select(it) {
   if (S.busy) return;
+  powerOff();
   S.sel = it; S.an = null; S.written = -1;
   try { history.replaceState(null, "", "#" + it.id); } catch {}
   renderGrid(); resetRun(); renderSel();
@@ -633,7 +808,12 @@ function renderSel() {
   if (a && a.plain) meta.push(`${a.used.toLocaleString("en")} of ${TRAILER.toLocaleString("en")} bytes used (${Math.round(a.used * 100 / TRAILER)}%)`);
   if (it) meta.push(model ? `for the ${model === "m" ? "JT-4000M only" : "JT-4000 Micro only"}` : it.kind === "sdk" ? "runs on the Micro and the JT-4000M" : "");
   $("sel-meta").replaceChildren(meta.filter(Boolean).join(" · "), ...(it && it.source ? [" · ", el("a", { href: `https://github.com/HelgeSverre/jt4000-sdk/tree/main/${it.source}`, textContent: "source and controls" })] : []));
-  if (!S.busy && S.running !== it) { drawOled($("oled"), it && it.oled); setStatus(it ? (it.picture === "simulator" ? `What ${it.name} draws, from the simulator.` : it.kind === "own" ? "No picture for your own file." : `No picture of ${it.name} yet: a name card.`) : ""); }
+  const pw = $("power");
+  pw.hidden = !(it && it.kind === "sdk");
+  pw.disabled = S.busy || !(it && it.sim && playOK);
+  pw.textContent = S.sim1 ? "Switch off" : "Play it here";
+  pw.title = it && it.sim && !playOK ? "This browser lacks WebAssembly stack switching, which the firmware's main loop runs on. Current Chrome and Edge have it." : "";
+  if (!S.busy && !S.sim1 && S.running !== it) { drawOled($("oled"), it && it.oled); setStatus(""); }
   const rows = a ? a.checks : [];
   $("checks").replaceChildren(...rows.map(c => el("li", {}, el("span", { className: "pill" + (c.ok ? "" : " bad"), textContent: c.ok ? "PASS" : "FAIL" }), el("span", {}, el("b", { textContent: c.label }), el("span", { className: "v", textContent: c.value })))));
   $("checks-sum").textContent = a ? (a.ok ? `${rows.length} of ${rows.length} pass` : `${rows.filter(c => !c.ok).length} fail`) : "reading…";
@@ -710,6 +890,7 @@ async function confirmRunning(link) {
 async function flash() {
   const it = S.sel, a = S.an;
   if (S.busy || !a || !a.ok) return;
+  powerOff();
   S.busy = true; S.running = null; resetRun(); renderSel();
   let link = null, stage = "looking for the synth", touched = false;
   try {
@@ -771,6 +952,7 @@ async function start() {
   if (!serialOK) $("mode-real").title = "This browser, or this frame, cannot reach USB serial devices. Chrome and Edge on a computer can.";
   $("mode-real").onclick = () => setMode(false); $("mode-sim").onclick = () => setMode(true);
   $("flash").onclick = flash;
+  buildPlay(); playable(false);
   $("file").onchange = e => { if (e.target.files[0]) ownFile(e.target.files[0]); e.target.value = ""; };
   for (const v of ["plain", "enc"]) $("view-" + v).onclick = () => { S.view = v; $("view-plain").setAttribute("aria-pressed", v === "plain"); $("view-enc").setAttribute("aria-pressed", v === "enc"); drawMap(); };
   $("map").onmousemove = e => {
