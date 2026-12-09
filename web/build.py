@@ -214,7 +214,7 @@ def main() -> None:
         (OUT / path.name).write_bytes(enc)
         synth = "JT-4000M" if is_m else "JT-4000 Micro"
         items.append({
-            "id": f"stock-{'m-' if is_m else ''}{version}", "name": f"stock {version}",
+            "id": f"stock-{'m-' if is_m else ''}{version}", "name": f"stock {'M ' if is_m else ''}{version}",
             "shelf": "Stock", "kind": "stock", "model": "m" if is_m else "micro",
             "file": path.name, "line": f"Behringer's factory firmware {version} for the {synth}",
             "about": f"The firmware the {synth} ships with, as SynthTribe downloads it from Music "
@@ -225,6 +225,10 @@ def main() -> None:
             **describe(enc),
         })  # fmt: skip
 
+    # Examples keep their shelf order; the stock images go last, by name.
+    items.sort(
+        key=lambda i: (i["kind"] == "stock", i["name"] if i["kind"] == "stock" else "")
+    )
     if a.inline:
         full = [
             i | {"data": base64.b64encode((OUT / i["file"]).read_bytes()).decode()}
