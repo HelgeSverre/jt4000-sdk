@@ -101,6 +101,9 @@ canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 .card.drop.over { border-color: var(--legend); background: #f79a2c1a; }
 .note { border: 1.5px solid #fff3; border-radius: 10px; padding: 14px 16px; color: var(--soft); margin-bottom: 14px; }
 .note code { font-family: var(--mono); color: var(--paper); }
+.note.warn { border-color: var(--legend); background: #f79a2c14; color: var(--paper); line-height: 1.5; }
+.note.warn b { color: var(--legend); }
+.note.warn a { color: var(--legend); }
 
 /* ---------- bench: the panel slab ---------- */
 .bench {
@@ -173,6 +176,7 @@ kbd { font: 600 11px/1 var(--mono); min-width: 20px; text-align: center; padding
 .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #a55f10; }
 .btn:disabled { background: #7c86a8; color: #2a3150; box-shadow: none; cursor: not-allowed; }
 .btn.alt { background: var(--paper); box-shadow: 0 3px 0 #8b93ad; }
+.btn.alt:disabled { background: #7c86a8; color: #2a3150; box-shadow: none; }
 .steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .steps li { font: 700 10px/1.2 var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: #a9b3d3; padding-top: 9px; border-top: 4px solid #151927a0; }
 .steps li[data-s="active"] { color: var(--paper); border-color: var(--legend); }
@@ -181,8 +185,30 @@ kbd { font: 600 11px/1 var(--mono); min-width: 20px; text-align: center; padding
 .bar { margin-top: 12px; height: 10px; background: var(--ink); border-radius: 5px; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--pixel); }
 .progress { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; font: 500 12px/1.3 var(--mono); color: var(--soft); }
-.verdict { margin: 12px 0 0; font-size: 14px; }
-.verdict.ok { color: var(--ok); } .verdict.bad { color: var(--bad); }
+.verdict { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: var(--paper); }
+.verdict b { display: block; margin-bottom: 3px; font-size: 15px; }
+.verdict.ok b { color: var(--ok); } .verdict.note b { color: var(--legend); }
+.verdict .detail { display: block; margin-top: 8px; font: 500 12px/1.4 var(--mono); color: var(--soft); }
+
+/* Shown while one of Chrome's own prompts (the port list, the MIDI permission) is open.
+   Both hang from the site icon at the left of the address bar: on macOS Chrome the port
+   list covers about x 85 to 533 of the page and reaches about 470 px below the toolbar.
+   The arrow points at its right edge, or up at its bottom edge in a narrow window; the
+   tip is at (7, 30) in the arrow's box. */
+.coach { position: fixed; inset: 0; z-index: 100; background: rgb(3 5 10 / .88); color: #ffd21f; }
+.coach[hidden] { display: none; }
+.coach svg { position: absolute; left: 568px; top: 120px; width: 300px; height: 220px; overflow: visible; transform-origin: 7px 30px; --nudge: -14px, -3px; }
+.coach .say { position: absolute; left: 600px; top: 370px; right: 40px; max-width: 980px; }
+.coach h2 { margin: 0 0 20px; font: 900 clamp(34px, 4.4vw, 74px)/.95 var(--display); font-stretch: 115%; text-transform: uppercase; letter-spacing: .005em; text-wrap: balance; }
+.coach p { margin: 0; max-width: 46ch; font: 500 clamp(17px, 1.5vw, 23px)/1.4 var(--body); color: #fff1a8; }
+@media (max-width: 1000px) {
+  .coach svg { left: 293px; top: 470px; rotate: 60deg; scale: .5; --nudge: -3px, -14px; }
+  .coach .say { left: 24px; top: 690px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .coach svg { animation: nudge .7s ease-in-out infinite alternate; }
+  @keyframes nudge { to { translate: var(--nudge); } }
+}
 
 #map { width: 100%; aspect-ratio: 3 / 2; background: var(--glass); border-radius: 4px; cursor: crosshair; }
 .maprow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-top: 8px; font: 500 11px/1.4 var(--mono); color: var(--soft); }
@@ -234,6 +260,7 @@ kbd { font: 600 11px/1 var(--mono); min-width: 20px; text-align: center; padding
 
   <div class="layout">
     <main>
+      <div class="note warn" id="no-serial" role="note" hidden></div>
       <div class="note" id="note" hidden></div>
       <div class="shelves" id="shelves" role="group" aria-label="Shelves"></div>
       <div class="grid" id="grid"></div>
@@ -349,6 +376,14 @@ kbd { font: 600 11px/1 var(--mono); min-width: 20px; text-align: center; padding
 
 </div>
 
+<div class="coach" id="coach" hidden>
+  <svg viewBox="0 0 300 220" aria-hidden="true">
+    <path d="M290 210C240 120 150 60 46 38" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round"/>
+    <path d="M7 30 53 5 39 71Z" fill="currentColor" stroke="currentColor" stroke-width="8" stroke-linejoin="round"/>
+  </svg>
+  <div class="say" role="alert"><h2 id="coach-title"></h2><p id="coach-text"></p></div>
+</div>
+
 <script>
 "use strict";
 /* ===== core: image format, Speck-64/128 CBC, checks. Mirrors tools/fwcrypt.py, fwpack.py, flash.py ===== */
@@ -460,8 +495,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 class SerialLink {
   constructor(port) { this.port = port; this.q = []; this.dead = null; this.pid = port.getInfo().usbProductId; this.name = PID_NAME[this.pid] || "serial port"; }
+  /* bufferSize: Chrome passes writes through a ring buffer of this size, and a message that
+     crosses its end leaves as two USB packets. The bootloader hangs when a second packet
+     lands before it has read the first (docs/BOOTLOADER.md), so the buffer must not wrap
+     during a session: a whole flash writes 125,964 bytes. The default, 255, wraps every
+     six chunks. */
   async open() {
-    await this.port.open({ baudRate: 115200 });
+    await this.port.open({ baudRate: 115200, bufferSize: 1 << 20 });
     this.reader = this.port.readable.getReader(); this.writer = this.port.writable.getWriter();
     (async () => {
       try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; for (const v of value) this.q.push(v); this.wake?.(); } }
@@ -569,7 +609,7 @@ class Boot {
       await this.l.write([0x21, 0xDE]);
       const r = await this.l.read(1, 1000);
       if (r.length && r[0] !== ACK) throw new Error("refused");
-    } catch (e) { if (e.message === "refused") throw new Error("the bootloader refused to start the application. The image is written: switch the synth off and on to start it."); }
+    } catch (e) { if (e.message === "refused") throw new Say("Everything was written, but the synth did not start it by itself.", "Switch the synth off and on and the new firmware starts.", "the bootloader answered Go with a NACK"); }
   }
 }
 
@@ -871,43 +911,111 @@ function setMode(sim) {
   renderSel();
 }
 
-/* A click is needed before the browser shows its port list. Resolves with the chosen port. */
+/* A click is needed before the browser shows its port list. Resolves with the chosen port.
+   The request goes in the log and under the button too, and the button is brought into
+   view: the status line sits in the synth panel, far from both. */
 function askForPort(text) {
   return new Promise((resolve, reject) => {
-    const b = $("pick"); b.hidden = false; setStatus(text);
-    b.onclick = () => { b.hidden = true; navigator.serial.requestPort({ filters: PIDS.map(p => ({ usbVendorId: VID, usbProductId: p })) }).then(resolve, reject); };
+    const b = $("pick"); b.hidden = false; setStatus(text); log(text);
+    $("verdict").className = "verdict"; $("verdict").textContent = text;
+    b.scrollIntoView({ block: "center", behavior: "smooth" }); b.focus({ preventScroll: true });
+    b.onclick = () => { b.hidden = true; $("verdict").textContent = ""; choosePort().then(resolve, reject); };
   });
 }
+/* Chrome's port list is the only way to let a site use a serial port. Once allowed, the
+   bootloader turns up in getPorts() by itself whenever it is connected. The flag only
+   remembers that this has happened, since getPorts() cannot show a port that is absent. */
+const GRANTED = "jt4000-serial-allowed";
+const allowedBefore = () => { try { return localStorage.getItem(GRANTED) === "1"; } catch { return false; } };
+async function choosePort() {
+  const port = await coached(navigator.serial.requestPort({ filters: PIDS.map(p => ({ usbVendorId: VID, usbProductId: p })) }),
+    "Choose JT-4000 MICRO BOOTLOADER in Chrome's list",
+    "The list is open at the top left of the window: click the synth in it, then Connect. If the list is empty, give it a second, the synth is restarting. Chrome asks this once for this site.");
+  try { localStorage.setItem(GRANTED, "1"); } catch {}
+  return port;
+}
+/* The page cannot see Chrome's prompts, but it knows one is open for as long as the call
+   that opened it has not settled. */
+async function coached(pending, title, text) {
+  $("coach-title").textContent = title; $("coach-text").textContent = text; $("coach").hidden = false;
+  try { return await pending; } finally { $("coach").hidden = true; }
+}
+async function midiAccess() {
+  let state = "granted";
+  try { state = (await navigator.permissions.query({ name: "midi", sysex: true })).state; } catch {}
+  const pending = navigator.requestMIDIAccess({ sysex: true });
+  return state !== "prompt" ? pending : coached(pending, "Click Allow",
+    "Chrome asks whether this page may use MIDI devices. The page uses it to find the synth and restart it into update mode.");
+}
 const bootPorts = async () => (await navigator.serial.getPorts()).filter(p => { const i = p.getInfo(); return i.usbVendorId === VID && PIDS.includes(i.usbProductId); });
-const midiOut = access => [...access.outputs.values()].find(o => HINTS.some(h => (o.name || "").includes(h)));
+const midiOut = access => [...access.outputs.values()].find(o => o.state === "connected" && HINTS.some(h => (o.name || "").includes(h)));
 
 async function findRealPort() {
   let ports = await bootPorts();
-  if (ports.length > 1) throw new Error(`${ports.length} JT-4000 bootloaders are connected. Leave only the one to flash plugged in.`);
+  if (ports.length > 1) throw new Say(`${ports.length} JT-4000s are in update mode at once.`, "Unplug all but the one to flash, then click Flash again.");
   if (ports.length) return ports[0];
   let sent = false;
   if (midiOK) {
     try {
-      S.midi = await navigator.requestMIDIAccess({ sysex: true });
+      S.midi = await midiAccess();
       const out = midiOut(S.midi);
-      if (out) { log(`sending "restart into update mode" to ${out.name}`); out.send([...SYSEX, 0x02, 0xF7]); log(hexs([...SYSEX, 0x02, 0xF7]), "tx"); sent = true; }
+      if (out) { log(`sending "restart into update mode" to ${out.name}`); out.send([...SYSEX, 0x02, 0xF7]); log(hexs([...SYSEX, 0x02, 0xF7]), "tx"); sent = S.sentUpdate = true; }
     } catch (e) { log("MIDI is not allowed here: " + e.message); }
   }
   step("find", "done"); step("update", "active"); $("bench").dataset.state = sent ? "update" : "idle";
-  if (sent) for (let i = 0; i < 30; i++) { await sleep(200); ports = await bootPorts(); if (ports.length) { await sleep(500); return ports[0]; } }
+  /* First time on this site: open the list while the Flash click still counts as one. It
+     fills in when the bootloader appears a second or so later. */
+  if (sent && !allowedBefore() && navigator.userActivation?.isActive) {
+    const text = "The synth is restarting into update mode. Choose JT-4000 MICRO BOOTLOADER in the browser's list when it appears. This is needed once.";
+    setStatus(text); log(text);
+    return choosePort();
+  }
+  /* Ask again every 3 s while the synth is still there as a MIDI device. Firmware that has
+     only just started can miss the message (stock 1.1.1 to 1.1.4 did, every time, when
+     asked 3 to 5 s after start-up), and once an SDK image restarted without update mode. */
+  if (sent) for (let i = 0; i < 45; i++) {
+    await sleep(200); ports = await bootPorts();
+    if (ports.length) { await sleep(500); return ports[0]; }
+    const again = i % 15 === 14 && midiOut(S.midi);
+    if (again) { log(`not in update mode yet: asking ${again.name} again`); again.send([...SYSEX, 0x02, 0xF7]); log(hexs([...SYSEX, 0x02, 0xF7]), "tx"); }
+  }
   return askForPort(sent
     ? "The synth restarted into update mode. Choose its port (JT-4000 MICRO BOOTLOADER) to let this page use it."
     : "No running synth found over MIDI. Hold OSC + SETTINGS while switching it on (the button lights blink), then choose its port.");
 }
 
+/* What the verdict says after Go. Most people flashing have never heard of a bootloader:
+   tell them whether the synth is fine and what, if anything, to do. The MIDI port's name
+   is left out: macOS keeps one name per USB ID, and stock and SDK firmware share theirs. */
 async function confirmRunning(link) {
-  if (S.sim) { await sleep(600); return link.started ? "the simulated bootloader checked the image and started it" : null; }
+  if (S.sim) { await sleep(600); return link.started ? "The simulated synth checked it and started it, as the real one does." : null; }
+  /* A flash that began with the synth already in update mode never opened MIDI. Open it now
+     if that needs no prompt; otherwise there is nothing to watch, so claim nothing. */
+  if (!S.midi && midiOK) try {
+    if ((await navigator.permissions.query({ name: "midi", sysex: true })).state === "granted") S.midi = await navigator.requestMIDIAccess({ sysex: true });
+  } catch {}
+  if (!S.midi) {
+    await sleep(1500);
+    return (await bootPorts()).length ? "It is written in full. If the synth does not show it within a few seconds, switch the synth off and on once."
+                                      : "It is written in full and the synth restarted with it.";
+  }
   const end = performance.now() + 8000;
   while (performance.now() < end) {
-    if (S.midi) { const o = midiOut(S.midi); if (o) return `the synth is back as MIDI port "${o.name}"`; }
+    if (S.midi) { const o = midiOut(S.midi); if (o) { log(`back as MIDI port "${o.name}"`); return "It started, and the synth is back on USB."; } }
     await sleep(300);
   }
-  return (await bootPorts()).length ? "the bootloader has stopped answering; if no sound comes, switch the synth off and on" : "the bootloader has gone. No MIDI port was seen, which is normal for firmware without USB";
+  if ((await bootPorts()).length) { log("the bootloader's port is still listed and no MIDI port appeared"); return "It is written in full. If the synth does not show it within a few seconds, switch the synth off and on once."; }
+  log("the bootloader's port has gone and no MIDI port appeared");
+  return "It is written in full and the synth restarted with it. It did not show up on USB, which is fine: not every firmware uses USB. If the synth does not look right, switch it off and on once.";
+}
+/* A failure with words for the person at the synth: a headline, what to do, and the
+   technical reason for anyone who wants it. */
+class Say extends Error {
+  constructor(head, body = "", detail = "") { super(detail || head); this.head = head; this.body = body; this.detail = detail; }
+}
+function verdict(kind, head, body = "", detail = "") {
+  $("verdict").className = "verdict " + kind;
+  $("verdict").replaceChildren(el("b", { textContent: head }), body, ...(detail ? [el("span", { className: "detail", textContent: detail })] : []));
 }
 
 async function flash() {
@@ -916,6 +1024,7 @@ async function flash() {
   powerOff();
   S.busy = true; S.running = null; resetRun(); renderSel();
   let link = null, stage = "looking for the synth", touched = false;
+  S.sentUpdate = false;
   try {
     step("find", "active");
     if (S.sim) { link = new SimLink(); log("simulated synth: running firmware asked to restart into update mode"); step("find", "done"); step("update", "active"); $("bench").dataset.state = "update"; drawOled($("oled"), null); await sleep(700); }
@@ -923,17 +1032,17 @@ async function flash() {
     step("find", "done");
     stage = "opening the port";
     const want = a.model || it.model;
-    if (want && link.pid && ({ micro: 0x127E, m: 0x12C8 })[want] !== link.pid) throw new Error(`this is factory firmware for the ${want === "m" ? "JT-4000M" : "JT-4000 Micro"}, and the synth is a ${PID_NAME[link.pid]}. Nothing was erased.`);
+    if (want && link.pid && ({ micro: 0x127E, m: 0x12C8 })[want] !== link.pid) throw new Say(`This is factory firmware for the ${want === "m" ? "JT-4000M" : "JT-4000 Micro"}, and your synth is a ${PID_NAME[link.pid]}.`, "", `bootloader USB ID 1397:${link.pid.toString(16).toUpperCase()}`);
     await link.open();
     $("port").textContent = link.name; $("bench").dataset.state = "update"; drawOled($("oled"), null); setStatus("In update mode.");
-    step("update", "done"); step("ident", "active"); stage = "identifying the bootloader";
+    step("update", "done"); step("ident", "active"); stage = "checking the synth";
     const boot = new Boot(link, log);
     await boot.sync();
     const chip = await boot.getId(), info = await boot.info();
-    if (hexs(chip) !== "01 04 21" || !/^BE_P0[0-9A-Z]{3}_BOOT/.test(info)) throw new Error(`this does not answer like a JT-4000 bootloader (chip id ${hexs(chip)}, info "${info}"). Nothing was erased.`);
+    if (hexs(chip) !== "01 04 21" || !/^BE_P0[0-9A-Z]{3}_BOOT/.test(info)) throw new Say("The synth on this port did not answer like a JT-4000 in update mode.", "", `chip id ${hexs(chip)}, info "${info}"`);
     log(`bootloader ${info}, chip id ${hexs(chip)}`, "ok");
     step("ident", "done"); step("erase", "active"); stage = "erasing"; touched = true;
-    setStatus("Erasing the application area."); log("erasing pages 16 to 63");
+    setStatus("Erasing the old firmware."); log("erasing pages 16 to 63");
     await boot.erase();
     step("erase", "done"); step("write", "active"); $("bench").dataset.state = "writing";
     const t0 = performance.now();
@@ -945,28 +1054,54 @@ async function flash() {
     S.written = SIZE; progress(SIZE); drawMap();
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     log(`wrote 98,304 bytes in ${secs} s`, "ok");
-    step("write", "done"); step("start", "active"); stage = "starting the application";
+    step("write", "done"); step("start", "active"); stage = "starting the new firmware";
     await boot.go(); log("21 DE", "tx");
     const back = await confirmRunning(link);
     await link.close(); link = null;
-    if (!back) throw new Error("the application did not start: the synth is still in update mode. The image is written; switch the synth off and on, or flash again.");
+    if (!back) throw new Say("Everything was written, but the synth stayed in update mode.", "Switch it off and on to start the new firmware, or click Flash to write it again.", "the bootloader still answers after Go");
     step("start", "done"); S.running = it; S.written = -1; drawMap();
     $("bench").dataset.state = "running"; drawOled($("oled"), it.oled);
     $("port").textContent = S.sim ? "simulated" : "running";
     setStatus(`${it.name} is running.`);
-    $("verdict").className = "verdict ok"; $("verdict").textContent = `Done in ${secs} s: ${back}.`;
-    log(`started: ${back}`, "ok");
+    verdict("ok", `Done: ${it.name} is on ${S.sim ? "the simulated synth" : "your synth"}.`, `${back} Writing took ${secs} s.`);
+    log(`started ${it.name}`, "ok");
   } catch (e) {
     for (const li of $("steps").children) if (li.dataset.s === "active") li.dataset.s = "fail";
     const none = e.name === "NotFoundError";
-    const msg = none ? "No port was chosen. Nothing was changed."
-      : touched ? `The flash stopped while ${stage}: ${e.message}. The synth has no complete firmware now. This is recoverable: the bootloader is untouched and stays in update mode until a complete image is written. Switch the synth off and on, then flash again.`
-      : `Stopped while ${stage}: ${e.message}`;
-    $("verdict").className = "verdict bad"; $("verdict").textContent = msg; log(msg, "bad");
-    $("bench").dataset.state = touched ? "update" : "idle"; setStatus(touched ? "In update mode, waiting for a complete image." : "");
+    /* Stopped before the erase, but after the synth was restarted into update mode: say so,
+       or its blinking lights look like a broken synth. The bootloader cleared the update
+       flag on the way in, so switching off and on starts the old firmware again. */
+    const waiting = !touched && !S.sim && (S.sentUpdate || (await bootPorts().catch(() => [])).length > 0);
+    const fine = waiting
+      ? "Your synth is fine: it is waiting in update mode (the lights blink) with its old firmware untouched. Flash again, or switch the synth off and on to go back to what it was running."
+      : "Your synth is unchanged.";
+    const said = e instanceof Say, detail = said ? e.detail : none ? "" : `while ${stage}: ${e.message}`;
+    const [head, body] = said ? [e.head, e.body || fine]
+      : none ? ["No port was chosen, so nothing was written.", waiting ? fine : ""]
+      : touched ? ["The flash stopped partway. This is fixable.", "The old firmware is erased, but the synth cannot be harmed this way: its update mode is built in, stays put and waits for a complete firmware. Switch the synth off and on, then click Flash again."]
+      : ["Nothing was written.", "Your synth is fine, with its old firmware untouched. Switch it off and on, then click Flash again."];
+    verdict("note", head, body, detail); log(head + (detail ? ` (${detail})` : ""), "bad");
+    $("bench").dataset.state = touched || waiting ? "update" : "idle";
+    setStatus(touched ? "Waiting in update mode for a complete firmware." : waiting ? "Waiting in update mode. Nothing was written." : "");
     if (link) await link.close();
   }
   S.busy = false; $("pick").hidden = true; renderSel();
+}
+
+/* Why this browser cannot flash, found by looking for the feature rather than the browser's
+   name: Web Serial is missing outside Chromium browsers on a computer, and a frame can
+   switch it off. */
+function explainNoSerial() {
+  if (serialOK) return;
+  const framed = "serial" in navigator;
+  const can = playOK ? "check any firmware file, play the examples here and try a flash on the simulated synth"
+                     : "check any firmware file and try a flash on the simulated synth (playing the examples here also needs a current Chrome or Edge)";
+  $("no-serial").replaceChildren(...(framed
+    ? [el("b", { textContent: "This frame cannot reach USB devices, so it cannot flash a synth. " }),
+       "The page it sits in does not allow Web Serial. ", el("a", { href: location.href, target: "_blank", rel: "noopener", textContent: "Open the flasher in its own tab" }), " to flash. Here you can " + can + "."]
+    : [el("b", { textContent: "This browser cannot flash a synth. " }),
+       "Flashing talks to the synth's USB serial port through Web Serial, which only Chrome, Edge and other Chromium browsers on a computer have. Safari, Firefox and phone browsers do not. Here you can " + can + ". To flash, open this page in Chrome or Edge with the synth connected by USB."]));
+  $("no-serial").hidden = false;
 }
 
 async function start() {
@@ -985,6 +1120,7 @@ async function start() {
   };
   $("map").onmouseleave = () => { $("hover").textContent = "one pixel per byte"; };
   setMode(!serialOK);
+  explainNoSerial();
   log(serialOK ? "Web Serial is available: this page can flash a synth on USB." : "No Web Serial here, so the page flashes a simulated synth. Open it in Chrome or Edge on a computer to flash a real one.");
   try {
     const r = await fetch("firmware/manifest.json");
