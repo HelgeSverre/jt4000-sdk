@@ -86,6 +86,22 @@ In update mode the bootloader is a USB serial port (vendor ID `0x1397`). The pro
 - SynthTribe writes 32-byte chunks. `tools/flash.py` does the same.
 - What SynthTribe calls `eraseQSPI` in its log is this Erase command.
 
+### One message, one USB packet
+
+The bootloader hangs if a message arrives as two USB packets close together. It then answers nothing, not even `7F`, while its USB device still enumerates and answers descriptor requests. Only a power cycle clears it.
+
+| Code | What it does |
+|---|---|
+| Receive callback `0x08000628` | stores the packet length in `0x2000001C`; does not re-arm the OUT endpoint |
+| Byte reader `0x080007D8` | when the count is 0, waits until it is not, **re-arms the endpoint at once**, then hands out bytes from the buffer at `0x200013AC` and zeroes the count after the last one |
+| Byte writer `0x0800421C` | retries the CDC transmit until it is accepted; no timeout |
+
+A second packet that lands while the reader is still handing out the first overwrites the buffer, and the reader never re-arms the endpoint again. It waits for a count that cannot change, and the host's further writes are NAKed.
+
+Hosts that wait for each reply before sending the next message never send two packets at once, as long as each message goes out as one packet. `tools/flash.py` writes each message with one `write()`. Chrome's Web Serial passes writes through a ring buffer of `bufferSize` bytes (255 by default) and splits a message that crosses its end into two writes. With the default, a flash splits a message about every six chunks.
+
+**Seen (2026-12-11):** the web flasher stopped with "write data: expected ACK, got nothing" at `0x0800C760`. That chunk's data message sat at ring offsets 223 to 1, across the end of the 255-byte buffer. After a power cycle, `flash.py` flashed stock 1.1.5. The page then opened the port with a 1 MiB buffer, so the 125,964 bytes of one flash never wrap. With that change it made 36 flashes without a write fault: every library image (20 SDK examples, stock 1.1.1, 1.1.2, 1.1.4 and 1.1.5) and repeats.
+
 **Verified (2026-11-21):** `tools/flash.py flash firmware/JT-4000_INTFLASH_CRY_V115.bin` erased, wrote all 98,304 bytes in 2.9 s and started the application; the synth came back as a MIDI device reporting 1.1.5 with the normal preset-dump command restored. The serial port disappears as soon as Go is accepted, so the final ACK is usually not seen.
 
 `tools/flash.py` implements this: `info` (enter update mode, print ID and info) and `flash <image>` (check the trailer the way the bootloader will, erase, write, go). It refuses images the bootloader would reject. Before erasing it requires USB ID `1397:127E`, chip ID `01 04 21` and an info string starting `BE_P0EJW_BOOT`; after Go it waits for the bootloader's serial port to disappear and reports the MIDI port the synth comes back as.
