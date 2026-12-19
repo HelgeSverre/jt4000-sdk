@@ -186,12 +186,12 @@ pin setup differs in three places. Read from the decompiled 1.1.6 image
 | USB | JT-4000 Micro | JT-4000M | Source |
 |---|---|---|---|
 | Application | `1397:127D` | `1397:12C7` | device descriptor in each image; SynthTribe's `config.json` |
-| Bootloader | `1397:127E` | `1397:12C8` | SynthTribe's `config.json`; the Micro's verified |
+| Bootloader | `1397:127E` | `1397:12C8` | Verified on both |
 | SysEx model bytes | `00 01 38` | `00 01 38` | SynthTribe's `config.json` |
 
 - The 32-pin MCU has no spare pin, so the socket took PA15 and the display line took PB0 (inference).
 - With addresses and calls masked, 85.7% of the 1.1.6 image also occurs in 1.1.5; 1.1.5 against 1.1.4 gives 83% on the same measure.
-- Not known: the JT-4000M bootloader's info string, and whether it enters update mode with the same two buttons.
+- Verified on a JT-4000M (2026-12-19): SysEx command `02` enters update mode as USB ID `1397:12C8`; the bootloader answers with chip ID `01 04 21` and info string `0722-ACI_BOOTA` (matching Music Tribe's `0722-xxx` board code format). Not yet verified: whether it enters update mode with the same two buttons (`OSC + SETTINGS`).
 
 ### How the SDK tells the two apart
 
@@ -204,7 +204,7 @@ One SDK image runs on both. `jt_gpio_init` reads PA15 and PB0 as inputs with the
 
 The image treats the synth as a JT-4000M only when PA15 was seen high and PB0 was never high in 64 readings over about 4 ms. A JT-4000 Micro mistaken for a JT-4000M would drive PB0 against the keyboard chip's output; a JT-4000M mistaken for a Micro would drive PA15 against the MIDI receiver. The PA15 and PB0 levels in the table are inference from the two firmwares' pin setups; neither has been measured.
 
-**Verified on a JT-4000 Micro (2026-11-24):** `sdk/examples/tone` built with this test was flashed; the display, touch keys and knobs worked, so the synth was taken for a Micro. The JT-4000M row is untested.
+**Verified on a JT-4000 Micro (2026-11-24):** `sdk/examples/tone` built with this test was flashed; the display, touch keys and knobs worked, so the synth was taken for a Micro.
 
 ## Reference documents
 

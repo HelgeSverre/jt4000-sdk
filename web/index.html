@@ -1039,7 +1039,7 @@ async function flash() {
     const boot = new Boot(link, log);
     await boot.sync();
     const chip = await boot.getId(), info = await boot.info();
-    if (hexs(chip) !== "01 04 21" || !/^BE_P0[0-9A-Z]{3}_BOOT/.test(info)) throw new Say("The synth on this port did not answer like a JT-4000 in update mode.", "", `chip id ${hexs(chip)}, info "${info}"`);
+    if (hexs(chip) !== "01 04 21" || !/^(?:BE_P0[0-9A-Z]{3}|0722-[0-9A-Z]{3})_BOOT/.test(info)) throw new Say("The synth on this port did not answer like a JT-4000 in update mode.", "", `chip id ${hexs(chip)}, info "${info}"`);
     log(`bootloader ${info}, chip id ${hexs(chip)}`, "ok");
     step("ident", "done"); step("erase", "active"); stage = "erasing"; touched = true;
     setStatus("Erasing the old firmware."); log("erasing pages 16 to 63");

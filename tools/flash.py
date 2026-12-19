@@ -38,14 +38,13 @@ BASE = 0x08008000
 CHUNK = 32
 VID = 0x1397  # Behringer
 # Bootloader USB product IDs. 127E: "JT-4000 MICRO BOOTLOADER" (verified). 12C8: the
-# JT-4000M's, from SynthTribe's device list (Devices/JT-4000 MICRO/config.json); not yet
-# seen on a synth.
+# JT-4000M's (verified).
 PIDS = (0x127E, 0x12C8)
 CHIP_ID = bytes([0x01, 0x04, 0x21])
-# The info string: BE_ + product code + _BOOT + a version digit. The JT-4000 Micro's is
-# BE_P0EJW_BOOT9 (verified). The JT-4000M's product code is not known, so any code is
-# accepted; the USB ID and the chip ID still have to match.
-INFO = re.compile(rb"BE_P0[0-9A-Z]{3}_BOOT")
+# Bootloader info string (AA 55). Verified on hardware:
+#   JT-4000 Micro (127E): BE_P0EJW_BOOT9
+#   JT-4000M      (12C8): 0722-ACI_BOOTA (0722-ACI is Music Tribe's board code)
+INFO = re.compile(rb"(?:BE_P0[0-9A-Z]{3}|0722-[0-9A-Z]{3})_BOOT")
 
 
 def find_serial() -> str | None:
@@ -75,9 +74,14 @@ def check_model(dev: str, want: int | None) -> None:
     pid = next((p.pid for p in list_ports.comports() if p.device == dev), None)
     if want is not None and pid is not None and pid != want:
         name = {0x127E: "JT-4000 Micro", 0x12C8: "JT-4000M"}
+        hint = (
+            "\n       For the JT-4000M, run 'just stock-m' (or fetch with 'uv run tools/fwfetch.py --m')."
+            if pid == 0x12C8
+            else "\n       For the JT-4000 Micro, run 'just stock' (or fetch with 'uv run tools/fwfetch.py')."
+        )
         sys.exit(
             f"refusing: this is factory firmware for the {name[want]}, and the synth on "
-            f"{dev} is a {name.get(pid, hex(pid))}. Nothing was erased."
+            f"{dev} is a {name.get(pid, hex(pid))}. Nothing was erased.{hint}"
         )
 
 

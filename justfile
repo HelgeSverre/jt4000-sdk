@@ -5,6 +5,7 @@
 uv := "uv"
 panel := "uv run --with pygame-ce --with sounddevice --with numpy tools/panel.py"
 stock_image := "firmware/JT-4000_INTFLASH_CRY_V115.bin"
+stock_m_image := "firmware/JT-4000M_INTFLASH_V116_CRY.bin"
 
 # List recipes
 default:
@@ -32,11 +33,17 @@ flash app:
 new app:
     make -C sdk APP={{ app }} new
 
-# Flash stock firmware
+# Flash stock firmware (JT-4000 Micro)
 [group('firmware')]
 stock:
     test -f {{ stock_image }} || {{ uv }} run tools/fwfetch.py
     {{ uv }} run tools/flash.py flash {{ stock_image }}
+
+# Flash stock firmware (JT-4000M)
+[group('firmware')]
+stock-m:
+    test -f {{ stock_m_image }} || {{ uv }} run tools/fwfetch.py --m
+    {{ uv }} run tools/flash.py flash {{ stock_m_image }}
 
 # Download stock firmware
 [group('firmware')]

@@ -74,7 +74,7 @@ In update mode the bootloader is a USB serial port (vendor ID `0x1397`). The pro
 | Sync | `7F` → `79` | |
 | Get | `00 FF` → `79 06 31 00 02 11 21 31 44 79` | lists the commands |
 | Get ID | `02 FD` → `79 01 04 21 79` | fixed reply |
-| Info | `AA 55` → `79 0E <14 bytes> 79` | the ASCII string `BE_P0EJW_BOOT9` (verified on the device) |
+| Info | `AA 55` → `79 0E <14 bytes> 79` | the ASCII string `BE_P0EJW_BOOT9` on the JT-4000 Micro or `0722-ACI_BOOTA` on the JT-4000M (both verified on hardware) |
 | Read memory | `11 EE` … | **disabled**: answers with `AA` filler bytes instead of memory |
 | Erase | `44 BB` → `79`, then `FF FF 00` → `79` | erases flash pages 16–63, the whole application area |
 | Write | `31 CE` → `79`; 4 address bytes (big-endian) + XOR → `79`; `N−1`, N data bytes, XOR of all → `79` | address must be in `0x08008000`–`0x08020000`. The data is **decrypted in place** (Speck CBC), then programmed 8 bytes at a time |
@@ -104,7 +104,7 @@ Hosts that wait for each reply before sending the next message never send two pa
 
 **Verified (2026-11-21):** `tools/flash.py flash firmware/JT-4000_INTFLASH_CRY_V115.bin` erased, wrote all 98,304 bytes in 2.9 s and started the application; the synth came back as a MIDI device reporting 1.1.5 with the normal preset-dump command restored. The serial port disappears as soon as Go is accepted, so the final ACK is usually not seen.
 
-`tools/flash.py` implements this: `info` (enter update mode, print ID and info) and `flash <image>` (check the trailer the way the bootloader will, erase, write, go). It refuses images the bootloader would reject. Before erasing it requires USB ID `1397:127E`, chip ID `01 04 21` and an info string starting `BE_P0EJW_BOOT`; after Go it waits for the bootloader's serial port to disappear and reports the MIDI port the synth comes back as.
+`tools/flash.py` implements this: `info` (enter update mode, print ID and info) and `flash <image>` (check the trailer the way the bootloader will, erase, write, go). It refuses images the bootloader would reject. Before erasing it requires USB ID `1397:127E` (Micro) or `1397:12C8` (JT-4000M), chip ID `01 04 21` and an info string matching `BE_P0…_BOOT` or `0722-…_BOOT`; after Go it waits for the bootloader's serial port to disappear and reports the MIDI port the synth comes back as.
 
 **Interrupted flash, verified (2026-11-22):** the USB cable was pulled a quarter of the way through a write (at `0x0800DA20`). On the next power-on, with no buttons held, the bootloader found the checksum wrong and stayed in update mode; flashing again restored 1.1.5. A half-written image cannot lock the synth out.
 
