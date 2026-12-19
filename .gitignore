@@ -31,3 +31,4 @@ probes/
 
 # The web flasher serves these; `uv run web/build.py` writes them at deploy time
 web/firmware/
+web/play/

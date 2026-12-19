@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import html
 import json
 import re
 import shutil
@@ -33,7 +34,9 @@ from fwcrypt import cbc_decrypt
 from fwpack import KEY, MARKER, SIZE, trailer
 
 OUT = ROOT / "web" / "firmware"
+PLAY_OUT = ROOT / "web" / "play"
 SHOTS = ROOT / "docs" / "assets" / "shots"
+SITE = "https://jt4000.vercel.app"
 OLED = (
     808,
     348,
@@ -174,6 +177,86 @@ def stock_images() -> list[Path]:
     return found
 
 
+def write_poster(name: str, oled_hex: str, dst: Path) -> None:
+    """Write a 1000x720 poster PNG for X/OG cards into web/firmware/shots/<name>.png."""
+    src = SHOTS / f"{name}.png"
+    if src.is_file():
+        im = Image.open(src).convert("RGB")
+    else:
+        im = Image.open(SHOTS / "tone.png").convert("RGB")
+        # Clear the "CUSTOM FIRMWARE: TONE" line with the surrounding panel blue and paint this app's OLED.
+        panel_rgb = im.getpixel((900, 225))
+        for y in range(165, 225):
+            for x in range(810, 1240):
+                im.putpixel((x, y), panel_rgb)
+        x0, y0, _, _ = OLED
+        bits = bytes.fromhex(oled_hex)
+        for y in range(32):
+            for x in range(128):
+                idx = y * 128 + x
+                on = bits[idx >> 3] & (0x80 >> (idx & 7))
+                rgb = (67, 181, 255) if on else (6, 11, 21)
+                for dy in range(3):
+                    for dx in range(3):
+                        im.putpixel((x0 + x * 3 + dx, y0 + y * 3 + dy), rgb)
+    im = im.resize((1000, 720), Image.Resampling.LANCZOS)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    im.save(dst, format="PNG", optimize=True)
+
+
+def write_play_card(item: dict) -> None:
+    """Write a static Twitter Player Card page at web/play/<id>/index.html.
+
+    X's crawler reads these meta tags without running JS; human visitors are immediately
+    sent to the full flasher with this firmware selected.
+    """
+    fid = item["id"]
+    name = item["name"].upper()
+    title = f"JT-4000 · {name} (Playable in Tweet)"
+    desc = (
+        item["line"]
+        or item["about"]
+        or f"Play the {name} custom firmware for the Behringer JT-4000 Micro right inside the post."
+    )
+    image = f"{SITE}/firmware/shots/{fid}.png"
+    player = f"{SITE}/embed.html?fw={fid}"
+    url = f"{SITE}/?fw={fid}"
+    esc = html.escape
+    page = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(title)}</title>
+<meta name="description" content="{esc(desc)}">
+<meta name="twitter:card" content="player">
+<meta name="twitter:site" content="@HelgeSverre">
+<meta name="twitter:title" content="{esc(title)}">
+<meta name="twitter:description" content="{esc(desc)}">
+<meta name="twitter:image" content="{esc(image)}">
+<meta name="twitter:player" content="{esc(player)}">
+<meta name="twitter:player:width" content="640">
+<meta name="twitter:player:height" content="480">
+<meta property="og:title" content="{esc(title)}">
+<meta property="og:description" content="{esc(desc)}">
+<meta property="og:image" content="{esc(image)}">
+<meta property="og:url" content="{esc(url)}">
+<script>location.replace("/#{fid}");</script>
+</head>
+<body style="margin:0;background:#1f2025;color:#eef1f8;font:500 15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:24px;text-align:center">
+<main>
+  <h1 style="margin:0 0 8px;color:#f79a2c">JT-4000 · {esc(name)}</h1>
+  <p style="margin:0 0 16px;color:#ccd3e8">{esc(desc)}</p>
+  <p><a href="/#{fid}" style="color:#f79a2c">Open in JT-4000 Web Flasher &rarr;</a></p>
+</main>
+</body>
+</html>
+"""
+    dst = PLAY_OUT / fid / "index.html"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(page)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--no-make", action="store_true", help="do not rebuild the examples")
@@ -187,7 +270,9 @@ def main() -> None:
     a = p.parse_args()
 
     shutil.rmtree(OUT, ignore_errors=True)
+    shutil.rmtree(PLAY_OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
+    PLAY_OUT.mkdir(parents=True)
     glyphs, lines, items = font(), readme_lines() | SMALL, []
 
     for shelf, names in SHELVES.items():
@@ -197,14 +282,18 @@ def main() -> None:
             enc = (ROOT / "sdk" / "build" / name / f"{name}.cry.bin").read_bytes()
             (OUT / f"{name}.bin").write_bytes(enc)
             shot = frame_from_shot(name)
-            items.append({
+            oled = shot or frame_from_text([name.upper()], glyphs)
+            item = {
                 "id": name, "name": name, "shelf": shelf, "kind": "sdk", "model": None,
                 "file": f"{name}.bin", "line": lines.get(name, ""), "about": about(name),
-                "oled": shot or frame_from_text([name.upper()], glyphs),
+                "oled": oled,
                 "picture": "simulator" if shot else "name",
                 "source": f"sdk/examples/{name}", "sim": wasm(name),
                 **describe(enc),
-            })  # fmt: skip
+            }  # fmt: skip
+            write_poster(name, oled, OUT / "shots" / f"{name}.png")
+            write_play_card(item)
+            items.append(item)
 
     for path in [] if a.no_stock else stock_images():
         m = re.search(r"V(\d)(\d)(\d)", path.name)

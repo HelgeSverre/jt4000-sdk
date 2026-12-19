@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JT-4000 Firmware Flasher</title>
+<meta name="description" content="Play custom JT-4000 Micro firmwares live in your browser (compiled to WebAssembly) and flash them to your synth over USB.">
+<meta name="twitter:card" content="player">
+<meta name="twitter:site" content="@HelgeSverre">
+<meta name="twitter:title" content="JT-4000 Micro · Playable Custom Firmwares (WASM)">
+<meta name="twitter:description" content="Play real C firmwares for the Behringer JT-4000 Micro right inside the post, or flash them to your synth over USB.">
+<meta name="twitter:image" content="https://jt4000.vercel.app/firmware/shots/acid.png">
+<meta name="twitter:player" content="https://jt4000.vercel.app/embed.html?fw=acid">
+<meta name="twitter:player:width" content="640">
+<meta name="twitter:player:height" content="480">
+<meta property="og:title" content="JT-4000 Micro · Playable Custom Firmwares (WASM)">
+<meta property="og:description" content="Play real C firmwares for the Behringer JT-4000 Micro right in your browser, or flash them to your synth over USB.">
+<meta property="og:image" content="https://jt4000.vercel.app/firmware/shots/acid.png">
+<meta property="og:url" content="https://jt4000.vercel.app/">
 <meta name="claude:search" content="A web flasher and firmware checker for the Behringer JT-4000 Micro synthesizer. Pick one of the example firmwares or a stock image from a library, see every check the bootloader will make and a map of all 98,304 bytes, then write it to the synth over USB, or to a simulated synth. The example firmwares also run in the page, with sound, a live display and playable keys, buttons and knobs. Dark page drawn after the synth's blue panel with orange lettering and a pixel display.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1131,7 +1144,8 @@ async function start() {
     $("note").replaceChildren("The firmware library is not here (", el("code", { textContent: "firmware/manifest.json" }), `: ${e.message}). Build it with `, el("code", { textContent: "uv run web/build.py" }), " and serve this folder over http. Your own file still works.");
   }
   renderShelves(); renderGrid();
-  const first = S.items.find(i => i.id === location.hash.slice(1)) || S.items.find(i => i.id === "acid") || S.items[0];
+  const wanted = new URLSearchParams(location.search).get("fw") || location.hash.slice(1);
+  const first = S.items.find(i => i.id === wanted) || S.items.find(i => i.id === "acid") || S.items[0];
   if (first) select(first); else renderSel();
 }
 if (typeof document !== "undefined") start();

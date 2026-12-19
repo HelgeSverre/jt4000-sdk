@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JT-4000 Micro · Playable Synth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --case: #18191e;
+  --panel: #44517a;
+  --panel-hi: #4d5b88;
+  --ink: #151927;
+  --legend: #f79a2c;
+  --paper: #eef1f8;
+  --soft: #ccd3e8;
+  --glass: #060b15;
+  --pixel: #43b5ff;
+  --led: #ff4a3d;
+  --key: #0c0d10;
+  --display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #101115;
+  color: var(--paper);
+  font: 500 12px/1.25 var(--body);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--legend); outline-offset: 2px; }
+
+.synth {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 680px;
+  max-height: 510px;
+  background: var(--case);
+  border: 1.5px solid #2c2e38;
+  border-radius: 16px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px #0009, inset 0 1px 0 #ffffff14;
+}
+
+/* ---------- top blue hardware panel ---------- */
+.panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: linear-gradient(180deg, var(--panel-hi), var(--panel));
+  border-radius: 12px;
+  padding: 8px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: inset 0 1px 0 #ffffff22, inset 0 -2px 0 #15192744;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+}
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.brand b {
+  font: 900 clamp(17px, 3.2vw, 23px)/0.95 var(--display);
+  font-stretch: 112%;
+  color: var(--legend);
+  letter-spacing: 0.01em;
+}
+.brand span {
+  font: 800 clamp(10px, 1.8vw, 13px)/1 var(--display);
+  font-stretch: 108%;
+  color: var(--paper);
+  letter-spacing: 0.05em;
+}
+.fw-pill {
+  font: 700 10px/1 var(--mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--pixel);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 10px/1 var(--display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.mini-btn:hover { border-color: var(--legend); color: var(--legend); }
+.mini-btn .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #67749d;
+}
+.mini-btn[data-on="1"] .dot {
+  background: #86e3a8;
+  box-shadow: 0 0 8px #86e3a8;
+}
+
+/* ---------- ink-framed controls ---------- */
+.frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  padding: 8px 10px 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.upper {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.enc-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.pill-lab {
+  background: var(--ink);
+  color: var(--legend);
+  font: 800 9px/1 var(--display);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.enc {
+  display: flex;
+  gap: 3px;
+}
+.enc button {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 2px solid var(--ink);
+  background: #5a689c;
+  color: var(--paper);
+  font: 800 12px/1 var(--display);
+  padding: 0;
+  touch-action: none;
+}
+.enc button:hover { background: #6a78ad; }
+.enc button[data-held="1"], .enc button:active { background: var(--legend); color: var(--ink); }
+
+.bezel {
+  background: var(--glass);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  padding: 6px 8px;
+  box-shadow: inset 0 2px 6px #000c;
+  min-width: 0;
+}
+#oled {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 1;
+  image-rendering: pixelated;
+}
+
+.filter {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.dial-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 52px;
+}
+.dial-stage {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+}
+.dial-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from -135deg, #eef1f8c0 0deg 2deg, transparent 2deg 18deg);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 78% 100%, 50% 54%, 22% 100%, 0 100%);
+}
+.knob {
+  position: relative;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #474a57, #1d1f26 70%);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 6px #0007, inset 0 1px 1px #ffffff30;
+}
+.knob::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 3px;
+  height: 10px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--legend);
+  transform-origin: 50% 10px;
+  transform: rotate(var(--angle, 0deg));
+}
+.dial-wrap span {
+  font: 800 9px/1 var(--display);
+  letter-spacing: 0.08em;
+  color: var(--legend);
+}
+.dial-wrap input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.divider {
+  border-top: 2px solid var(--ink);
+  margin: 0 -10px;
+}
+
+.leds {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+.led {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 0;
+  padding: 0;
+  touch-action: none;
+}
+.led span {
+  background: var(--ink);
+  color: var(--legend);
+  font: 800 8.5px/1 var(--display);
+  letter-spacing: 0.07em;
+  padding: 3px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.led i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #8492c4, #5a689c 60%, #3c4670);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 3px #0004;
+  transition: transform 0.05s;
+}
+.led[data-lit="1"] i {
+  background: radial-gradient(circle at 35% 30%, #ffb0a8, var(--led) 60%);
+  box-shadow: 0 0 14px var(--led);
+}
+.led[data-held="1"] i {
+  transform: translateY(1px) scale(0.93);
+  border-color: var(--paper);
+}
+
+/* ---------- 16-key capacitive touch keyboard ---------- */
+.kbd {
+  position: relative;
+  flex: 0 0 clamp(92px, 31%, 146px);
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  background: var(--key);
+  padding: 5px;
+  border-radius: 10px;
+  border: 1.5px solid #2b2d36;
+  touch-action: none;
+}
+.kbd .k {
+  border: 1.5px solid #ffffffc8;
+  border-radius: 3px;
+  background: var(--key);
+  transition: background-color 0.04s;
+}
+.kbd .k.sharp {
+  position: absolute;
+  top: 5px;
+  height: 55%;
+  width: 6.4%;
+  transform: translateX(-50%);
+  background-color: var(--key);
+  background-image:
+    repeating-linear-gradient(45deg, #fff9 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, #fff9 0 1px, transparent 1px 5px);
+}
+.kbd .k[data-on="1"] {
+  background-color: var(--pixel);
+  border-color: var(--pixel);
+}
+
+/* ---------- tap-to-play overlay ---------- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(11, 15, 25, 0.56);
+  backdrop-filter: blur(1.5px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+.overlay[hidden] { display: none; }
+.start-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 1.5px solid var(--legend);
+  border-radius: 999px;
+  padding: 11px 22px;
+  font: 800 13px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 12px 30px #000c, 0 0 0 4px #f79a2c22;
+}
+.start-pill .pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--legend);
+  box-shadow: 0 0 12px var(--legend);
+}
+.overlay-sub {
+  margin: 0;
+  max-width: 44ch;
+  font: 500 12px/1.35 var(--body);
+  color: var(--paper);
+  text-shadow: 0 1px 6px #000;
+}
+.overlay-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--legend);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 9px 16px;
+  font: 800 12px/1 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+@media (max-width: 460px) {
+  body { padding: 3px; }
+  .synth { padding: 6px; gap: 6px; border-radius: 12px; }
+  .panel { padding: 6px 7px; gap: 5px; }
+  .frame { padding: 6px 6px 5px; gap: 5px; }
+  .upper { gap: 6px; }
+  .enc button { width: 23px; height: 24px; font-size: 10px; }
+  .filter { gap: 5px; }
+  .dial-wrap { width: 42px; }
+  .dial-stage { width: 38px; height: 38px; }
+  .knob { width: 26px; height: 26px; }
+  .knob::before { top: 3px; height: 8px; transform-origin: 50% 8px; }
+  .led span { font-size: 7.5px; padding: 2px 4px; }
+  .led i { width: 20px; height: 20px; }
+}
+</style>
+</head>
+<body>
+<main class="synth" id="synth" tabindex="-1" aria-label="JT-4000 Micro synthesizer">
+  <div class="overlay" id="overlay" role="button" tabindex="0" aria-label="Tap to play JT-4000 synth">
+    <div class="start-pill" id="start-pill"><span class="pulse"></span><span id="start-label">TAP TO PLAY · JT-4000</span></div>
+    <p class="overlay-sub" id="overlay-sub">Real C firmware compiled to WebAssembly. Play the keys, knobs and buttons right here.</p>
+    <a class="overlay-cta" id="fallback-link" href="https://jt4000.vercel.app/" target="_blank" rel="noopener" hidden>Open in Chrome to play or flash &#8599;</a>
+  </div>
+
+  <section class="panel">
+    <div class="topbar">
+      <div class="brand">
+        <b>JT-4000</b><span>MICRO</span>
+        <span class="fw-pill" id="fw-name">LOADING</span>
+      </div>
+      <div class="actions">
+        <button type="button" class="mini-btn" id="power" data-on="0" aria-pressed="false"><span class="dot"></span><span id="power-txt">Play</span></button>
+        <a class="mini-btn" id="open-full" href="https://jt4000.vercel.app/" target="_blank" rel="noopener">Flasher &#8599;</a>
+      </div>
+    </div>
+
+    <div class="frame">
+      <div class="upper">
+        <div class="enc-box">
+          <span class="pill-lab">SEL</span>
+          <div class="enc" id="enc">
+            <button type="button" data-turn="-8" aria-label="Turn SELECT left">&#9664;</button>
+            <button type="button" data-push="1" aria-label="Press SELECT">&#9679;</button>
+            <button type="button" data-turn="8" aria-label="Turn SELECT right">&#9654;</button>
+          </div>
+        </div>
+
+        <div class="bezel">
+          <canvas id="oled" width="128" height="32" aria-label="JT-4000 OLED display"></canvas>
+        </div>
+
+        <div class="filter">
+          <label class="dial-wrap" for="cutoff">
+            <div class="dial-stage"><div class="dial-ring"></div><div class="knob" id="knob-cutoff" style="--angle:135deg"></div></div>
+            <span>CUTOFF</span>
+            <input type="range" id="cutoff" min="0" max="4095" value="4095" aria-label="Filter cutoff">
+          </label>
+          <label class="dial-wrap" for="reso">
+            <div class="dial-stage"><div class="dial-ring"></div><div class="knob" id="knob-reso" style="--angle:-135deg"></div></div>
+            <span>RESO</span>
+            <input type="range" id="reso" min="0" max="4095" value="0" aria-label="Filter resonance">
+          </label>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="leds" id="leds">
+        <button type="button" class="led" data-b="osc"><span>OSC</span><i></i></button>
+        <button type="button" class="led" data-b="lfo"><span>LFO</span><i></i></button>
+        <button type="button" class="led" data-b="filter"><span>FILTER</span><i></i></button>
+        <button type="button" class="led" data-b="amp"><span>AMP</span><i></i></button>
+        <button type="button" class="led" data-b="arp"><span>ARP</span><i></i></button>
+        <button type="button" class="led" data-b="settings"><span>SETTINGS</span><i></i></button>
+      </div>
+    </div>
+  </section>
+
+  <div class="kbd" id="kbd" aria-label="The 16 touch keys"></div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+const playOK = typeof WebAssembly === "object"
+  && typeof WebAssembly.Suspending === "function"
+  && typeof AudioWorkletNode === "function"
+  && typeof Worker === "function";
+
+const WHITE = [0, 1, 3, 5, 6, 8, 10, 12, 13, 15];
+const SHARP = { 2: 1, 4: 2, 7: 4, 9: 5, 11: 6, 14: 8 };
+const KEY_BITS = { lfo: 1, filter: 2, amp: 4, arp: 8, select: 0x20 };
+const TYPE_KEY = { z: 0, x: 1, c: 3, v: 5, b: 6, n: 8, m: 10, ",": 12, ".": 13, "/": 15, d: 2, f: 4, h: 7, j: 9, k: 11, ";": 14 };
+const TYPE_BTN = { 1: "osc", 2: "lfo", 3: "filter", 4: "amp", 5: "arp", 6: "settings", " ": "select" };
+
+const P = { held: new Set(), latched: new Set(), touch: new Map(), typed: new Set(), enc: 0 };
+let item = null, sim = null, eeprom = null, starting = false;
+
+function drawOled(hexBits) {
+  const cv = $("oled"), g = cv.getContext("2d"), im = g.createImageData(128, 32), d = im.data;
+  for (let i = 0; i < 4096; i++) {
+    const on = hexBits && (parseInt(hexBits.substr((i >> 3) * 2, 2), 16) & (0x80 >> (i & 7)));
+    d.set(on ? [67, 181, 255, 255] : [6, 11, 21, 255], i * 4);
+  }
+  g.putImageData(im, 0, 0);
+}
+
+function drawPixels(px) {
+  const cv = $("oled"), g = cv.getContext("2d"), im = g.createImageData(128, 32), d = im.data;
+  for (let i = 0; i < 4096; i++) d.set(px[i] ? [67, 181, 255, 255] : [6, 11, 21, 255], i * 4);
+  g.putImageData(im, 0, 0);
+}
+
+function syncKnobs() {
+  const angle = v => `${((v / 4095) * 270 - 135).toFixed(1)}deg`;
+  $("knob-cutoff").style.setProperty("--angle", angle(+$("cutoff").value));
+  $("knob-reso").style.setProperty("--angle", angle(+$("reso").value));
+}
+
+function pushInput() {
+  syncKnobs();
+  const held = new Set([...P.held, ...P.latched]), keys = new Set([...P.touch.values(), ...P.typed]);
+  for (const b of $("leds").children) b.dataset.held = held.has(b.dataset.b) ? 1 : 0;
+  $("enc").children[1].dataset.held = held.has("select") ? 1 : 0;
+  for (const k of $("kbd").children) k.dataset.on = keys.has(+k.dataset.k) ? 1 : 0;
+  if (!sim) return;
+  let kb = 0, kbits = 0;
+  for (const k of keys) kb |= 0x8000 >> k;
+  for (const [name, bit] of Object.entries(KEY_BITS)) if (held.has(name)) kbits |= bit;
+  sim.worker.postMessage({ input: [(held.has("osc") ? 1 : 0) | (held.has("settings") ? 2 : 0), kbits, kb, +$("cutoff").value, +$("reso").value, P.enc] });
+}
+
+function hold(name, down, shift) {
+  if (down && shift) { P.latched.has(name) ? P.latched.delete(name) : P.latched.add(name); }
+  else if (down) P.held.add(name); else P.held.delete(name);
+  pushInput();
+}
+
+function buildControls() {
+  const kbd = $("kbd");
+  kbd.replaceChildren(
+    ...WHITE.map(k => { const e = el("span", { className: "k" }); e.dataset.k = k; return e; }),
+    ...Object.entries(SHARP).map(([k, w]) => { const e = el("span", { className: "k sharp", style: `left:${(w + 1) * 10}%` }); e.dataset.k = k; return e; })
+  );
+  const keyAt = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.parentElement === kbd ? +t.dataset.k : null; };
+  const move = e => { const k = keyAt(e); if (k === null) P.touch.delete(e.pointerId); else P.touch.set(e.pointerId, k); pushInput(); };
+  kbd.onpointerdown = e => { if (!sim && item) powerOn(); kbd.setPointerCapture(e.pointerId); move(e); };
+  kbd.onpointermove = e => { if (P.touch.has(e.pointerId) || e.buttons) move(e); };
+  kbd.onpointerup = kbd.onpointercancel = e => { P.touch.delete(e.pointerId); pushInput(); };
+
+  for (const b of $("leds").children) {
+    b.onpointerdown = e => { if (!sim && item) powerOn(); hold(b.dataset.b, true, e.shiftKey); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => hold(b.dataset.b, false);
+  }
+  for (const b of $("enc").children) {
+    if (b.dataset.turn) b.onclick = () => { if (!sim && item) powerOn(); P.enc += +b.dataset.turn; pushInput(); };
+    else {
+      b.onpointerdown = e => { if (!sim && item) powerOn(); hold("select", true, e.shiftKey); };
+      b.onpointerup = b.onpointerleave = b.onpointercancel = () => hold("select", false);
+    }
+  }
+  $("enc").onwheel = e => { if (!sim) return; e.preventDefault(); P.enc += e.deltaY < 0 ? 8 : -8; pushInput(); };
+  $("cutoff").oninput = $("reso").oninput = pushInput;
+
+  const typing = (e, down) => {
+    if (!sim || e.metaKey || e.ctrlKey || e.altKey) return;
+    const ch = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (ch in TYPE_BTN) { if (!e.repeat) hold(TYPE_BTN[ch], down, e.shiftKey); }
+    else if (ch in TYPE_KEY) { down ? P.typed.add(TYPE_KEY[ch]) : P.typed.delete(TYPE_KEY[ch]); pushInput(); }
+    else if (down && (ch === "ArrowLeft" || ch === "ArrowRight")) { P.enc += ch === "ArrowRight" ? 8 : -8; pushInput(); }
+    else return;
+    e.preventDefault();
+  };
+  addEventListener("keydown", e => typing(e, true));
+  addEventListener("keyup", e => typing(e, false));
+  addEventListener("pointerdown", () => { if (sim?.ctx.state === "suspended") sim.ctx.resume().catch(() => {}); }, { passive: true });
+  addEventListener("touchend", () => { if (sim?.ctx.state === "suspended") sim.ctx.resume().catch(() => {}); }, { passive: true });
+  syncKnobs();
+}
+
+function setPowerUI(on) {
+  $("power").dataset.on = on ? 1 : 0;
+  $("power").setAttribute("aria-pressed", String(on));
+  $("power-txt").textContent = on ? "Stop" : "Play";
+}
+
+async function powerOn() {
+  if (!playOK || sim || starting || !item || !item.sim) return;
+  starting = true;
+  $("overlay").hidden = true;
+  const ctx = new AudioContext({ sampleRate: 32000 });
+  ctx.resume().catch(() => {});
+  const cur = sim = { ctx, worker: new Worker("sim-worker.js") };
+  setPowerUI(true);
+  try {
+    const [wasm] = await Promise.all([
+      fetch("firmware/" + item.sim).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }),
+      ctx.audioWorklet.addModule("sim-worklet.js"),
+    ]);
+    if (sim !== cur) return;
+    const node = new AudioWorkletNode(ctx, "jt-out", { numberOfInputs: 0, outputChannelCount: [1] });
+    const ch = new MessageChannel();
+    node.connect(ctx.destination);
+    cur.worker.onmessage = e => {
+      if (sim !== cur) return;
+      const m = e.data;
+      if (m.px) {
+        drawPixels(m.px);
+        [...$("leds").children].forEach((b, i) => { b.dataset.lit = (m.leds >> i) & 1; });
+      }
+      if (m.dead) { powerOff(); showError(m.dead); }
+    };
+    cur.worker.onerror = e => { powerOff(); showError(e.message); };
+    node.port.postMessage({ port: ch.port1 }, [ch.port1]);
+    cur.worker.postMessage({ start: wasm, port: ch.port2, eeprom }, [ch.port2]);
+    P.enc = 0;
+    pushInput();
+    $("synth").focus({ preventScroll: true });
+  } catch (e) {
+    powerOff();
+    showError(e.message || String(e));
+  } finally {
+    starting = false;
+  }
+}
+
+function powerOff() {
+  const cur = sim;
+  if (!cur) return;
+  sim = null;
+  cur.worker.addEventListener("message", e => { if (e.data.eeprom) { eeprom = e.data.eeprom; cur.worker.terminate(); } });
+  cur.worker.postMessage({ stop: true });
+  setTimeout(() => cur.worker.terminate(), 500);
+  cur.ctx.close().catch(() => {});
+  for (const b of $("leds").children) b.dataset.lit = 0;
+  P.held.clear(); P.latched.clear(); P.touch.clear(); P.typed.clear();
+  pushInput();
+  setPowerUI(false);
+}
+
+function showError(msg) {
+  $("start-label").textContent = "Could not start audio";
+  $("overlay-sub").textContent = msg;
+  $("fallback-link").hidden = false;
+  $("overlay").hidden = false;
+}
+
+async function init() {
+  buildControls();
+  const params = new URLSearchParams(location.search);
+  const wanted = (params.get("fw") || location.hash.slice(1) || "acid").toLowerCase();
+  const r = await fetch("firmware/manifest.json");
+  if (!r.ok) throw new Error(`manifest HTTP ${r.status}`);
+  const items = (await r.json()).firmware.filter(i => i.sim);
+  item = items.find(i => i.id === wanted) || items.find(i => i.id === "acid") || items[0];
+  const fullUrl = `https://jt4000.vercel.app/#${item.id}`;
+  document.title = `JT-4000 · ${item.name.toUpperCase()}`;
+  $("fw-name").textContent = item.name;
+  $("open-full").href = fullUrl;
+  $("fallback-link").href = fullUrl;
+  drawOled(item.oled);
+
+  if (!playOK) {
+    $("start-pill").hidden = true;
+    $("overlay-sub").textContent = `${item.name.toUpperCase()}: live WebAssembly playback needs Chrome or Edge.`;
+    $("fallback-link").hidden = false;
+    $("overlay").style.cursor = "default";
+    return;
+  }
+
+  $("start-label").textContent = `TAP TO PLAY · ${item.name.toUpperCase()}`;
+  $("overlay-sub").textContent = item.line || "Real C firmware compiled to WebAssembly. Play it right here.";
+
+  const startFromOverlay = () => powerOn();
+  $("overlay").onclick = startFromOverlay;
+  $("overlay").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startFromOverlay(); } };
+  $("power").onclick = () => { if (sim) powerOff(); else powerOn(); };
+}
+
+init().catch(e => showError(e.message || String(e)));
+</script>
+</body>
+</html>
