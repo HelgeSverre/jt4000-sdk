@@ -8,8 +8,8 @@ Everything here has run on a real JT-4000 Micro at the full 170 MHz clock.
 The same image also supports the JT-4000M (the version with a MIDI socket): it finds out at
 start-up which synth it is on, uses the JT-4000M's display pin and reads its MIDI socket.
 That support is built from the JT-4000M's stock firmware and runs in the simulator
-(`--board m`). It has not been tried on a JT-4000M; see "JT-4000M differences" in
-`../docs/HARDWARE.md`.
+(`--board m`). The SDK has also been tested and verified on JT-4000M hardware. See
+"JT-4000M differences" in `../docs/HARDWARE.md`.
 
 ## Requirements
 
