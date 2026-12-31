@@ -42,12 +42,14 @@
  *   CC      on the MIDI channel: 74 cutoff, 71 resonance, 47 env mod, 86 decay, 16 accent,
  *           5 slide time. A knob whose setting a CC moved waits until it is moved again.
  *
- * Two filters: a digital four-pole ladder with the envelope applied sample by sample, or
+ * Two filters: a digital diode ladder like the 303's (ladder.h), with the envelope applied
+ * 2000 times a second, or
  * the synth's own analog filter, driven by the same envelope (everything passes through
  * it then, drums included).
  */
 #include "jt4000.h"
 #include "jt_dsp.h"
+#include "ladder.h"
 
 enum { NOTE, ACC, SLD, OCT, KICK, HAT, LAYERS };
 #define STEPS 16
@@ -110,7 +112,7 @@ static const uint8_t SOUND[SOUNDS][SOUND_PARAMS] = {
      * tune: 128 as written, 0 an octave down, 255 an octave up, 10.6 a semitone (see tuning) */
     {128, 0, 70, 190, 150, 90, 180, 110, 90, 60},           /* 1  the classic: saw, squelchy */
     {128, 255, 60, 200, 160, 70, 190, 110, 100, 60},        /* 2  square, hollow */
-    {128, 0, 40, 235, 200, 140, 220, 140, 60, 90},          /* 3  screaming resonance */
+    {128, 0, 40, 235, 200, 140, 220, 140, 60, 90},          /* 3  long resonant screams */
     {128, 0, 110, 120, 90, 50, 120, 90, 230, 30},           /* 4  distorted and open */
     {128, 255, 30, 170, 230, 30, 200, 110, 150, 80},        /* 5  short square blips */
     {128, 0, 20, 220, 120, 220, 255, 200, 40, 120},         /* 6  long slow sweeps */
@@ -120,10 +122,10 @@ static const uint8_t SOUND[SOUNDS][SOUND_PARAMS] = {
     {128, 0, 55, 250, 255, 45, 255, 110, 130, 70},          /* 10 everything turned up */
     {128, 255, 100, 100, 110, 170, 140, 240, 200, 50},      /* 11 rubbery slides */
     {128, 0, 30, 140, 255, 15, 180, 60, 255, 20},           /* 12 hard plucks, fuzz */
-    {128, 0, 80, 230, 60, 255, 120, 150, 0, 180},           /* 13 whistling, clean, wet */
+    {128, 0, 80, 230, 60, 255, 120, 150, 0, 180},           /* 13 long, resonant, clean, wet */
     {96, 255, 45, 180, 190, 110, 230, 130, 160, 70},        /* 14 square growl, three semitones down */
     {128, 0, 200, 180, 40, 100, 255, 110, 110, 60},         /* 15 bright, accents bite */
-    {128, 255, 10, 255, 140, 255, 150, 255, 30, 200},       /* 16 the filter sings by itself */
+    {128, 255, 10, 255, 140, 255, 150, 255, 30, 200},       /* 16 resonance all the way up, square */
 };
 
 /* Each pattern's bass sound: the ten settings, 0..255, and the sound it started from, shown
@@ -162,8 +164,12 @@ static void set_param(int i, float v) {
 
 static struct {
     jt_osc_t osc;
-    float hz, goal, env, amp, level, wow, env_fall;
-    float z[4], g, g_goal;                  /* the ladder filter */
+    float note, goal;                       /* pitch now and pitch wanted, in semitones */
+    float env, env_fall;                    /* the filter envelope, and its fall per sample */
+    float vca, amp;                         /* the slow fall of the level, and the level itself */
+    float punch, pile;                      /* the accent's push, and what earlier accents left */
+    ladder_t ladder;
+    float in_last, in_high, out_last, out_high, smooth[4];
     int gate;
     bool tied, accent;
 } bass = {.osc = {.wave = JT_WAVE_SAW}};
@@ -173,7 +179,13 @@ static struct { float left; int step; } seq = {.step = -1};
 static int16_t tape_buf[TAPE];
 static jt_tape_t tape;
 
+/* b0, a1, a2 of the two halves of bass_tone's low-pass; b1 = 2 b0, b2 = b0 */
+static const float SMOOTH[6] = {0.0482286f, -1.1630463f, 0.3559607f, 0.0594413f, -1.4334435f, 0.6712087f};
+
 static float fall(float seconds) { return jt_exp2(-10.0f / (seconds * SR)); }  /* per-sample factor: 60 dB in that time */
+
+/* Per-sample factor of the filter envelope. As on the 303, the time is that of a fall to a tenth. */
+static float env_fall(float seconds) { return jt_exp2(-3.321928f / (seconds * SR)); }
 
 /* The bass tuning in semitones, -12..12. Within 6 cents of a semitone it is that semitone: a
  * sound's tune byte moves in steps of 9 cents and cannot say "as written" exactly, which left
@@ -197,16 +209,13 @@ static void next_step(void) {
 
     if (st->flags & GATE) {
         int note = 36 + transpose + st->note + (st->octave & UP ? 12 : 0) - (st->octave & DOWN ? 12 : 0);
-        bass.goal = jt_note_hz((float)note + tuning());
+        bass.goal = (float)note + tuning();
         bass.accent = st->flags & ACCENT;
-        bass.level = bass.accent ? 1.0f : 0.62f;
-        if (!bass.tied) {                                   /* a new attack: the envelope starts again */
-            bass.hz = bass.goal;
-            bass.env = 1.0f;
-            /* an accented note has a short, fixed decay, as in the original circuit */
-            bass.env_fall = fall(bass.accent ? 0.2f : 0.2f + 2.3f * P[DECAY] * P[DECAY]);
+        if (!bass.tied) {                                   /* a new attack: the envelopes start again */
+            bass.note = bass.goal;
+            bass.env = bass.vca = 1.0f;
         }
-        if (bass.accent) bass.wow += (1.0f - bass.wow) * 0.6f;      /* accents in a row pile up */
+        if (bass.accent) bass.pile += (1.0f - bass.pile) * 0.4f;    /* accents in a row pile up */
         bass.tied = st->flags & SLIDE;
         bass.gate = (int)(len * (bass.tied ? 1.4f : 0.55f));
         fired |= bass.accent ? 3 : 1;
@@ -337,10 +346,44 @@ static void midi_in(const uint8_t ev[4], uint32_t now) {
     }
 }
 
-/* tan(x) for 0..1.1: the filter's frequency warping */
-static float tangent(float x) {
-    float x2 = x * x;
-    return x * (1.0f + x2 * (0.33333f + x2 * (0.13333f + x2 * (0.05397f + x2 * 0.02187f))));
+/* How far the envelope and the accent open the filter now, in octaves. The envelope starts from
+ * below the cutoff knob's setting and rises above it, more of both as ENV MOD goes up: the line
+ * Open303 fitted to a real 303. */
+#define CONTROL 16                          /* samples between two settings of the filter */
+static float opening(void) {
+    float depth = 0.74f + 3.8f * P[ENVMOD];
+    return depth * (bass.env - 0.3f) + bass.punch * (0.7f + bass.pile) * P[ACCENT_AMT] * 1.4f;
+}
+
+/* Once every CONTROL samples: pitch and filter. */
+static void bass_control(float glide) {
+    bass.note += (bass.goal - bass.note) * glide;           /* a slide is even in semitones, not in Hz */
+    bass.osc.inc = jt_note_hz(bass.note) * (1.0f / LADDER_RATE);
+    if (analog) return;
+    float hz = 160.0f * jt_exp2(3.9f * P[CUTOFF] + opening());          /* the knob: 160 Hz to 2.4 kHz */
+    ladder_set(&bass.ladder, hz < 60.0f ? 60.0f : hz > 10000.0f ? 10000.0f : hz, P[RESO]);
+}
+
+/* One sample of the bass before the level: wave and filter at four times the rate, then two
+ * low-passes (11 kHz, a fourth-order Butterworth) to come back down. */
+static float bass_tone(void) {
+    float y = 0.0f, *z = bass.smooth;
+    for (int i = 0; i < LADDER_OVER; i++) {
+        float x = jt_osc_next(&bass.osc) * 0.5f;
+        bass.in_high = 0.99782f * (bass.in_high + x - bass.in_last);    /* 44 Hz: tilts the wave as the 303 does */
+        bass.in_last = x;
+        y = analog ? bass.in_high : ladder_next(&bass.ladder, bass.in_high);
+        for (int s = 0; s < 4; s += 2) {
+            const float *c = &SMOOTH[s ? 3 : 0];
+            float v = c[0] * y + z[s];
+            z[s] = 2.0f * c[0] * y - c[1] * v + z[s + 1];
+            z[s + 1] = c[0] * y - c[2] * v;
+            y = v;
+        }
+    }
+    bass.out_high = 0.99527f * (bass.out_high + y - bass.out_last);     /* 24 Hz: no thump from the filter */
+    bass.out_last = y;
+    return bass.out_high;
 }
 
 static void render(int16_t *out, int n) {
@@ -366,9 +409,12 @@ static void render(int16_t *out, int n) {
     now += (uint32_t)n;
 
     bass.osc.wave = P[WAVE] < 0.5f ? JT_WAVE_SAW : JT_WAVE_SQUARE;
-    float glide = 1.0f - fall(0.03f + 0.25f * P[SLIDE_TIME]);
-    float reso = P[RESO], k = 4.1f * reso;                  /* the ladder whistles by itself near 4 */
-    float drive = 1.0f + 7.0f * P[DRIVE] * P[DRIVE], send = P[ECHO];
+    float glide = 1.0f - jt_exp2(-10.0f * CONTROL / ((0.03f + 0.25f * P[SLIDE_TIME]) * SR));
+    /* an accented note has a short, fixed decay, as in the original circuit */
+    bass.env_fall = env_fall(bass.accent ? 0.2f : 0.2f * jt_exp2(3.644f * P[DECAY]));       /* 0.2 to 2.5 s */
+    /* resonance takes level from the ladder's output, 14 dB at the top: most of it is given back */
+    float drive = (1.0f + 7.0f * P[DRIVE] * P[DRIVE]) * 1.8f * (analog ? 1.0f : 1.0f + 2.6f * P[RESO]);
+    float accent = P[ACCENT_AMT], send = P[ECHO];
     float kick_hz = 34.0f + 50.0f * P[KICK_TUNE], hat_tone = P[HAT_TONE];
     /* The echo's length moves only when the tempo has moved by 2 %: under MIDI clock the
      * measured step wanders by a few samples, and every move of the delay is a click. */
@@ -379,19 +425,10 @@ static void render(int16_t *out, int n) {
     if (echo > (float)(TAPE - 2)) echo = echo_step;
     if (echo > (float)(TAPE - 2)) echo = (float)(TAPE - 2);
 
-    /* the envelope opens the filter; an accent opens it further, and more with each one in a row */
-    float open = bass.env * P[ENVMOD] * 4.5f + bass.wow * P[ACCENT_AMT] * 2.2f;
-    if (analog) {
-        float c = P[CUTOFF] + open * 0.13f;
-        jt_filter((uint16_t)((c > 1.0f ? 1.0f : c) * 1000.0f), (uint16_t)(reso * 1000.0f));
-        bass.g_goal = 0.95f;                                /* the digital filter steps aside */
-        k = 0.0f;
-    } else {
-        float hz = 45.0f * jt_exp2(6.2f * P[CUTOFF] + open);
-        float g = tangent(3.14159f * (hz > 10500.0f ? 10500.0f : hz) / SR);
-        bass.g_goal = g / (1.0f + g);
+    if (analog) {                           /* the digital filter steps aside */
+        float c = P[CUTOFF] + opening() * 0.13f;
+        jt_filter((uint16_t)((c > 1.0f ? 1.0f : c < 0.0f ? 0.0f : c) * 1000.0f), (uint16_t)(P[RESO] * 1000.0f));
     }
-    float g_step = (bass.g_goal - bass.g) / (float)n;
 
     for (int i = 0; i < n; i++) {
         if (run) {
@@ -400,23 +437,16 @@ static void render(int16_t *out, int n) {
         }
         float white = jt_rand();
 
-        /* bass: wave, four-pole ladder with the resonance fed back around it, drive */
+        /* bass: the level falls slowly and has some of the filter envelope in it; an accent adds much more */
         if (bass.gate > 0) bass.gate--;
-        bass.hz += (bass.goal - bass.hz) * (bass.tied || bass.hz != bass.goal ? glide : 1.0f);
-        bass.osc.inc = bass.hz * (1.0f / SR);
-        bass.amp += ((bass.gate > 0 ? bass.level : 0.0f) - bass.amp) * (bass.gate > 0 ? 0.02f : 0.004f);
         bass.env *= bass.env_fall;
-        bass.wow *= 0.99994f;
-        bass.g += g_step;
-        float G = bass.g, x = jt_osc_next(&bass.osc) * 0.6f;
-        float back = (1.0f - G) * (G * G * G * bass.z[0] + G * G * bass.z[1] + G * bass.z[2] + bass.z[3]);
-        float u = jt_softclip((x * (1.0f + 0.5f * k) - k * back) / (1.0f + k * G * G * G * G));
-        for (int s = 0; s < 4; s++) {
-            float v = G * (u - bass.z[s]);
-            u = v + bass.z[s];
-            bass.z[s] = u + v;
-        }
-        float b = jt_softclip(u * drive * (bass.accent ? 1.0f + P[ACCENT_AMT] : 1.0f)) * bass.amp;
+        bass.vca *= 0.9999746f;                             /* 1.23 s to 1/e */
+        bass.pile *= 0.99994f;
+        bass.punch += ((bass.accent ? bass.env : 0.0f) - bass.punch) * 0.0021f;             /* 15 ms */
+        float level = bass.gate > 0 ? 0.4f * bass.vca + (0.18f + (bass.accent ? 0.9f * accent : 0.0f)) * bass.env : 0.0f;
+        bass.amp += (level - bass.amp) * (bass.gate > 0 ? 0.02f : 0.004f);
+        if ((i & (CONTROL - 1)) == 0) bass_control(glide);
+        float b = jt_softclip(bass_tone() * bass.amp * drive);
 
         /* kick and hat, as in examples/groove */
         kick.bend *= 0.9985f;

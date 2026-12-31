@@ -139,11 +139,20 @@ Either way:
   otherwise. Sounds 7 and 8 are an octave down and up; sound 14 is three semitones down.
 - **Accent** makes a note louder, opens the filter further, and gives it a short fixed
   decay. Accents in a row add up, each opening the filter more than the last.
+- **Env mod** sets how far the envelope sweeps the filter: 0.7 octaves at the bottom of the
+  knob, 4.5 at the top. The sweep starts above the cutoff knob's setting and ends below it.
+- **Decay** is the time the envelope takes to fall to a tenth: 0.2 to 2.5 s. A note without
+  a slide sounds for about half a step, so decay is heard most on slides and at slow tempos.
+  Accented notes ignore it: they always take 0.2 s.
 - **Slide** holds the note through to the next one and glides the pitch there, with no
   new attack and no restart of the envelope.
-- **The filter** is a four-pole ladder with the resonance fed back around it and a soft
-  limit in the loop, so rising resonance distorts first and near the top of the knob the
-  filter oscillates by itself. The envelope moves it sample by sample.
+- **The filter** is the 303's diode ladder, run at four times the sample rate, with a
+  high-pass in the resonance path that keeps the resonance off the lowest notes. At the top
+  of the knob it rings but does not sing by itself. The equations and the envelope's figures
+  come from [Open303](https://github.com/RobinSchmidt/Open303) by Robin Schmidt (MIT; the
+  licence is in `ladder.h`). The envelope moves the filter 2000 times a second.
+- **Level** falls slowly over a held note and follows the filter envelope in part, so a note
+  starts with a knock. Drive comes after it, like a distortion pedal after a 303.
 - **Analog filter mode** bypasses the ladder and drives the synth's own analog filter with
   the same envelope, 500 times a second. The kick and hat go through it too, because the
   synth has one filter, at the output. How fast it follows the envelope depends on the
