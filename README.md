@@ -37,6 +37,7 @@ All commands run from the repository root. `just` on its own lists them.
 just fetch            # download the stock firmware once, so you can go back
 just flash acid       # build an example and flash it to the synth
 just host acid        # or run it in a window on this computer, with sound
+just host mono        # play bass or hold SELECT and press ARP to latch a drone
 just new mysynth      # start your own in sdk/examples/mysynth, copied from hello
 just stock            # flash the stock firmware again
 ```
@@ -57,6 +58,7 @@ from Music Tribe's update server the way SynthTribe does.
 | Name | What it is |
 |---|---|
 | `acid` | A 303-style bassline machine with accent and slide; saves its patterns and follows MIDI clock |
+| `mono` | A three-oscillator monosynth for deep bass and latched drones, with a four-pole ladder, glide and 16 patches |
 | `groove` | A six-track groovebox: drums, bass, lead and a voice |
 | `drone` | An additive drone: the 16 keys are 16 partials |
 | `choir` | A pad made from frozen speech, up to four voices |
@@ -106,6 +108,7 @@ screenshot and R to record a video.
 | ![drone](docs/assets/shots/drone.png) `drone` | ![choir](docs/assets/shots/choir.png) `choir` |
 | ![speak](docs/assets/shots/speak.png) `speak` | ![soundbox](docs/assets/shots/soundbox.png) `soundbox` |
 | ![simon](docs/assets/shots/simon.png) `simon` | ![demo](docs/assets/shots/demo.png) `demo` |
+| ![mono](docs/assets/shots/mono.png) [`mono`](sdk/examples/mono/README.md) | ![tone](docs/assets/shots/tone.png) `tone` |
 
 The window runs the firmware's real code on simulated hardware: the analog filter is a digital
 approximation and there is no USB. `just sim <name>` runs the actual ARM binary, slowly and
@@ -163,7 +166,7 @@ The full API is in [`sdk/README.md`](sdk/README.md) and the headers in `sdk/incl
 The analog filter comes after the DAC, so it filters everything, digital effects included.
 32 KiB of RAM holds about half a second of delay memory at 16 kHz.
 
-Everything in the SDK has run on a real JT-4000 Micro.
+The SDK runs on a real JT-4000 Micro.
 
 The JT-4000M (the version with a MIDI socket) has the same processor and firmware format. An
 SDK image detects it at start-up, moves the display's data/command line to the JT-4000M's pin

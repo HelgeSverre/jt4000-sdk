@@ -13,7 +13,7 @@
         {
           "type": "query",
           "key": "fw",
-          "value": "(?<fw>acid|bioswarm|choir|demo|drone|gatehouse|groove|hello|override|panel|rungler|simon|soundbox|speak|spore|strum|tone|trance|wavetable|zapbox)"
+          "value": "(?<fw>acid|bioswarm|choir|demo|drone|gatehouse|groove|hello|mono|override|panel|rungler|simon|soundbox|speak|spore|strum|tone|trance|wavetable|zapbox)"
         }
       ],
       "dest": "/play/$fw/index.html"

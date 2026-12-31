@@ -46,7 +46,7 @@ OLED = (
 
 # Which shelf each example sits on. An example that is not listed here is not served.
 SHELVES = {
-    "Synths": ["drone", "choir", "strum", "wavetable", "trance", "spore", "bioswarm", "rungler", "zapbox"],
+    "Synths": ["mono", "drone", "choir", "strum", "wavetable", "trance", "spore", "bioswarm", "rungler", "zapbox"],
     "Beats": ["acid", "groove", "gatehouse", "override"],
     "Toys": ["speak", "simon", "soundbox", "demo"],
     "Starters": ["tone", "hello", "panel"],

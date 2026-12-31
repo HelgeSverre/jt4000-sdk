@@ -3,7 +3,7 @@
 Build custom firmware for the Behringer JT-4000 Micro in C and flash it over USB, without
 SynthTribe or a debug probe.
 
-Everything here has run on a real JT-4000 Micro at the full 170 MHz clock.
+The SDK runs on a real JT-4000 Micro at the full 170 MHz clock.
 
 The same image also supports the JT-4000M (the version with a MIDI socket): it finds out at
 start-up which synth it is on, uses the JT-4000M's display pin and reads its MIDI socket.
@@ -110,6 +110,7 @@ plays it. See the main README.
 | Example | Shows |
 |---|---|
 | `hello`, `panel`, `bringup` | display, inputs, start-up stages |
+| `mono` | Three free-running oscillators, pulse width modulation, digital ladder or analog filter, independent envelopes, glide, drone latch and 16 patches. Plays from the keyboard, USB MIDI and the JT-4000M MIDI socket. [Controls and MIDI map](examples/mono/README.md). |
 | `tone` | one oscillator, keyboard, USB MIDI notes and CCs |
 | `soundbox` | An ambient sound box with no text: a generator plays notes from a scale, six buttons open six animated scenes and the two knobs shape the open one. Shows echo, grains, reverb and a boot animation. |
 | `trance` | A seven-saw supersaw with a trance gate, tempo-synced delay, presets, and built-in riffs and an arpeggiator that follow the held key. `tools/riff.py` imports MIDI files as extra riffs. |
